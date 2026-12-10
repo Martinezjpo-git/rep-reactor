@@ -6,7 +6,7 @@ Rep Reactor is a local-first Android workout tracker with a Wear OS companion. I
 
 This repository restores version 1.5.0 from the original phone APK and the project's recorded build history. The phone's HTML, JavaScript, CSS, fonts, and exercise illustrations were extracted directly. The Android sources, watch sources and build scripts were recovered from the build history, with the watch manifest, theme, and a few end-of-file helpers reconstructed. The original compiled watch APK and original signing key were unavailable during recovery.
 
-The GitHub release archives the original phone APKs from versions 1.0.1 and 1.5.0. To build the watch companion and installer, follow the instructions below. A rebuild uses your signing key and may require a fresh installation if the existing app has a different certificate. Export your workout backup before replacing an existing installation.
+The [original APK archive](artifacts/original/) contains the supplied phone APKs from versions 1.0.1 and 1.5.0. To build the watch companion and installer, follow the instructions below. A rebuild uses your signing key and may require a fresh installation if the existing app has a different certificate. Export your workout backup before replacing an existing installation.
 
 ## Build and test
 
