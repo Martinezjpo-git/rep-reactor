@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100c16">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Rep Reactor</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="i18n.js"></script>
+<script defer src="gym-catalog.js"></script>
+<script defer src="model.js"></script>
+<script defer src="exercise-images.js"></script>
+<script defer src="visuals.js"></script>
+<script defer src="planner.js"></script>
+<script defer src="wear-bridge.js"></script>
+<script defer src="recovery.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div class="shell">
+ <header id="header" class="topbar"></header>
+ <main id="main" tabindex="-1"></main>
+ <nav id="nav" class="nav" aria-label="Main navigation"></nav>
+</div>
+<dialog id="dialog"></dialog>
+<div id="toast" class="toast" role="status"></div>
+<input type="file" id="restore-file" accept=".json,application/json" hidden>
+</body>
+</html>

@@ -1,0 +1,507 @@
+package com.repreactor.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.util.Locale;
+import java.util.UUID;
+
+public final class WatchActivity extends Activity implements SensorEventListener {
+    private static final int PULSE_PERMISSION = 7;
+    private static final int BG = 0xff100c16;
+    private static final int PANEL = 0xff24172f;
+    private static final int WHITE = 0xfffbf0ff;
+    private static final int MUTED = 0xffc1aeca;
+    private static final int PINK = 0xfffa79d6;
+    private static final int CYAN = 0xff88e9eb;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final TrainingSensors.RepCounter detector = new TrainingSensors.RepCounter();
+    private WearLink link;
+    private SharedPreferences preferences;
+    private SensorManager sensors;
+    private Sensor accelerometer;
+    private Sensor heartSensor;
+    private boolean visible;
+    private boolean heartRegistered;
+    private JSONObject workout = new JSONObject();
+    private JSONObject pending;
+    private String statsSession = "";
+    private int samples;
+    private double bpmTotal;
+    private int bpm = -1;
+    private long pulseAt;
+    private long lastSent;
+    private int count;
+    private boolean counting;
+    private long effortAt;
+    private long localRestEnd;
+    private long phoneEffortSeen;
+    private long timedAt;
+    private int timedBase;
+    private String feedback = "";
+    private LinearLayout root;
+    private LinearLayout setPanel;
+    private TextView label;
+    private TextView timer;
+    private TextView currentName;
+    private TextView nextName;
+    private TextView setLabel;
+    private TextView countLabel;
+    private TextView pulseLabel;
+    private TextView calorieLabel;
+    private TextView restLabel;
+    private TextView connection;
+    private TextView capture;
+    private TextView submit;
+    private TextView pulsePermission;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!visible) return;
+            long now = System.currentTimeMillis();
+            refreshReadings(now);
+            if (now - lastSent >= 12_000) {
+                if (hasWorkout() || pending != null) publish();
+                else lastSent=now;
+                link.refresh();
+            }
+            handler.postDelayed(this, 500);
+        }
+    };
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        preferences = getSharedPreferences("wear-session", MODE_PRIVATE);
+        pending = parse(preferences.getString("pending", ""));
+        statsSession = preferences.getString("session", "");
+        bpmTotal = preferences.getFloat("bpm-total", 0);
+        samples = preferences.getInt("samples", 0);
+        sensors = getSystemService(SensorManager.class);
+        accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        heartSensor = sensors.getDefaultSensor(Sensor.TYPE_HEART_RATE);
+        link = new WearLink(this, true, this::receive);
+        buildScreen();
+        render();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+        link.open();
+        updateSensors();
+        handler.post(tick);
+    }
+
+    @Override protected void onStop() {
+        if (counting && !isTimed()) stopCounting();
+        if (hasWorkout()) publish();
+        visible = false;
+        handler.removeCallbacks(tick);
+        sensors.unregisterListener(this);
+        heartRegistered = false;
+        link.close();
+        super.onStop();
+    }
+
+    private void receive(String payload) {
+        JSONObject value = parse(payload);
+        if (value == null) return;
+        String oldSession = sessionId();
+        String oldSet = current().optString("set");
+        workout = value;
+        if (!oldSession.equals(sessionId()) || !oldSet.equals(current().optString("set"))) {
+            stopCounting();
+            if (pending==null) feedback="";
+            count = 0;
+            effortAt=0;
+            phoneEffortSeen=0;
+        }
+        if (!sessionId().equals(statsSession)) {
+            statsSession = sessionId();
+            samples = 0;
+            bpmTotal = 0;
+            bpm = -1;
+            pulseAt = 0;
+        }
+        if (pending != null) checkAck(value.optJSONArray("acks"));
+        long phoneStart=current().optLong("started");
+        if (phoneStart>0 && phoneStart!=phoneEffortSeen && pending==null) {
+            phoneEffortSeen=phoneStart;
+            if(effortAt==0){effortAt=phoneStart;startCapture();}
+        }
+        if (hasWorkout()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        updateSensors();
+        render();
+    }
+
+    private void checkAck(JSONArray acks) {
+        if (acks == null) return;
+        String id = pending.optString("id");
+        for (int i = 0; i < acks.length(); i++) {
+            JSONObject ack = acks.optJSONObject(i);
+            if (ack == null || !id.equals(ack.optString("id"))) continue;
+            feedback = ack.optString("result", "stale");
+            pending = null;
+            localRestEnd=0;
+            preferences.edit().remove("pending").apply();
+            publish();
+            return;
+        }
+    }
+
+    private void publish() {
+        lastSent = System.currentTimeMillis();
+        preferences.edit().putString("session",statsSession).putInt("samples",samples).putFloat("bpm-total",(float)bpmTotal).apply();
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("session", pending == null ? sessionId() : pending.optString("session"));
+            payload.put("sent", lastSent);
+            if (samples > 0 && (pending == null || statsSession.equals(pending.optString("session")))) {
+                payload.put("bpm", Math.round(bpmTotal / samples));
+            }
+            int estimate = calories(lastSent);
+            if (estimate >= 0 && (pending == null || statsSession.equals(pending.optString("session")))) payload.put("kcal", estimate);
+            if (pending != null) payload.put("command", pending);
+        } catch (JSONException error) {
+            throw new IllegalStateException(error);
+        }
+        link.publish(payload.toString());
+    }
+
+    private void submit() {
+        if (pending != null || !hasSet() || current().optBoolean("needsLoad")) return;
+        stopCounting();
+        if (count < 1) {
+            feedback = "count";
+            render();
+            return;
+        }
+        JSONObject command = new JSONObject();
+        try {
+            command.put("id", UUID.randomUUID().toString());
+            command.put("session", sessionId());
+            command.put("entry", current().optString("entry"));
+            command.put("set", current().optString("set"));
+            command.put("reps", count);
+            command.put("started",effortAt);
+            command.put("ended",System.currentTimeMillis());
+        } catch (JSONException error) {
+            throw new IllegalStateException(error);
+        }
+        if (!preferences.edit().putString("pending",command.toString()).commit()) {
+            feedback = "storage";
+            render();
+            return;
+        }
+        pending = command;
+        localRestEnd=command.optLong("ended")+workout.optInt("restSeconds",90)*1000L;
+        publish();
+        render();
+    }
+
+    private void updateSensors() {
+        boolean enabled = visible && hasWorkout() && heartSensor != null && hasPulsePermission();
+        if (enabled && !heartRegistered) heartRegistered = sensors.registerListener(this, heartSensor, SensorManager.SENSOR_DELAY_NORMAL);
+        if (!enabled && heartRegistered) {
+            sensors.unregisterListener(this, heartSensor);
+            heartRegistered = false;
+        }
+    }
+
+    private boolean hasPulsePermission() {
+        return checkSelfPermission(Manifest.permission.BODY_SENSORS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code,names,results);
+        if (code == PULSE_PERMISSION) {
+            updateSensors();
+            render();
+        }
+    }
+
+    private void toggleCounting() {
+        if (!hasSet() || pending != null) return;
+        if (effortAt==0) {
+            effortAt=System.currentTimeMillis();
+            localRestEnd=0;
+            startCapture();
+        } else if (counting) stopCounting();
+        else startCapture();
+        render();
+    }
+
+    private void startCapture() {
+        if (counting) return;
+        feedback="";
+        if (isTimed()) {
+            counting=true;
+            timedAt=SystemClock.elapsedRealtime();
+            timedBase=count;
+        } else if(supportsAuto()) {
+            detector.reset();
+            counting=sensors.registerListener(this,accelerometer,SensorManager.SENSOR_DELAY_GAME);
+        }
+    }
+
+    private void stopCounting() {
+        if (counting && timedAt > 0) count = timedValue();
+        timedAt = 0;
+        if (counting && accelerometer != null) sensors.unregisterListener(this, accelerometer);
+        counting = false;
+    }
+
+    private int timedValue() {
+        return timedAt > 0 ? (int)Math.min(3600, timedBase + (SystemClock.elapsedRealtime() - timedAt) / 1000) : count;
+    }
+
+    private void adjust(int delta) {
+        if (pending != null || !hasSet()) return;
+        if (timedAt > 0) stopCounting();
+        count = Math.max(0,Math.min(3600,count+delta));
+        feedback = "";
+        render();
+    }
+
+    @Override public void onSensorChanged(SensorEvent event) {
+        if (!visible||!hasWorkout()) return;
+        if (event.sensor.getType() == Sensor.TYPE_HEART_RATE) {
+            float value = event.values[0];
+            long now = SystemClock.elapsedRealtime();
+            if (event.accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE && value >= 40 && value <= 220) {
+                bpm = Math.round(value);
+                if (now - pulseAt >= 1000 || pulseAt == 0) {
+                    samples++;
+                    bpmTotal += value;
+                }
+                if (now - pulseAt >= 1000 || pulseAt == 0) pulseAt = now;
+            }
+        } else if (counting && event.sensor.getType() == Sensor.TYPE_ACCELEROMETER &&
+                   detector.update(event.values, event.timestamp/1_000_000)) {
+            count = Math.min(3600,count+1);
+            refreshReadings(System.currentTimeMillis());
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+
+    private JSONObject current() {
+        JSONObject value = workout.optJSONObject("current");
+        return value == null ? new JSONObject() : value;
+    }
+
+    private boolean hasSet() { return !current().optString("set").isEmpty(); }
+    private boolean hasWorkout() { return !sessionId().isEmpty(); }
+    private String sessionId() { return workout.optString("session"); }
+    private boolean isTimed() { return "timed".equals(current().optString("mode")); }
+
+    private boolean supportsAuto() {
+        String mode = current().optString("mode");
+        return accelerometer != null && hasSet() && !isTimed() && !"side".equals(mode) && !"bodySide".equals(mode);
+    }
+
+    private long elapsed(long now) {
+        return hasWorkout() ? Math.max(0,(now-workout.optLong("started",now))/1000) : 0;
+    }
+
+    private int calories(long now) {
+        if (!hasWorkout() || workout.optInt("completedSets") < 1) return -1;
+        return TrainingSensors.estimateKcal(workout.optDouble("mass",Double.NaN), elapsed(now),
+            samples == 0 ? Double.NaN : bpmTotal/samples,
+            workout.optInt("reps"),workout.optDouble("volume",0));
+    }
+
+    private void buildScreen() {
+        ScrollView view = new ScrollView(this);
+        view.setFillViewport(true);
+        view.setBackgroundColor(BG);
+        view.setVerticalScrollBarEnabled(false);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        int side = dp(getResources().getConfiguration().isScreenRound() ? 21 : 12);
+        root.setPadding(side,dp(20),side,dp(22));
+        view.addView(root);
+        setContentView(view);
+
+        label = text(root,11,PINK,true);
+        timer = text(root,28,WHITE,true);
+        restLabel = text(root,11,CYAN,true);
+        currentName = text(root,16,WHITE,true);
+        currentName.setMaxLines(3);
+        currentName.setEllipsize(TextUtils.TruncateAt.END);
+        nextName = text(root,10,MUTED,false);
+        nextName.setMaxLines(2);
+        nextName.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout metrics = row(root);
+        pulseLabel = text(metrics,12,CYAN,true);
+        calorieLabel = text(metrics,12,PINK,true);
+        pulseLabel.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        calorieLabel.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        setPanel = new LinearLayout(this);
+        setPanel.setOrientation(LinearLayout.VERTICAL);
+        setPanel.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.addView(setPanel,new LinearLayout.LayoutParams(-1,-2));
+        setLabel = text(setPanel,11,MUTED,false);
+        LinearLayout countRow = row(setPanel);
+        TextView minus = action(countRow,"−", () -> adjust(-1),false);
+        minus.setContentDescription(local("Remove one","Remover um"));
+        countLabel = text(countRow,19,WHITE,true);
+        countLabel.setMinimumWidth(dp(43));
+        TextView plus = action(countRow,"+", () -> adjust(1),false);
+        plus.setContentDescription(local("Add one","Adicionar um"));
+        capture = action(setPanel,"",this::toggleCounting,false);
+        submit = action(setPanel,"",this::submit,true);
+        pulsePermission = action(root,"",() -> requestPermissions(new String[]{Manifest.permission.BODY_SENSORS},PULSE_PERMISSION),false);
+        connection = text(root,10,MUTED,false);
+    }
+
+    private void render() {
+        boolean active = hasWorkout();
+        JSONObject item = current();
+        label.setText(active ? workout.optString("workout","Rep Reactor") : "REP REACTOR");
+        currentName.setText(!active ? local("Start a workout on your phone","Inicie um treino no celular") :
+            hasSet() ? item.optString("name") : local("Sets complete","Séries concluídas"));
+        nextName.setText(hasSet() && !item.optString("next").isEmpty()
+            ? local("Next · ","Próximo · ")+item.optString("next") : "");
+        nextName.setVisibility(nextName.getText().length()>0?View.VISIBLE:View.GONE);
+        setPanel.setVisibility(hasSet()?View.VISIBLE:View.GONE);
+        if (hasSet()) {
+            String target = item.optInt("target")+(isTimed()?" s":local(" reps"," reps"));
+            String load = item.isNull("kg") ? "" : " · "+decimal(item.optDouble("kg"))+" kg";
+            setLabel.setText(local("Set ","Série ")+item.optInt("number")+"/"+item.optInt("sets")+" · "+target+load);
+            capture.setVisibility(effortAt==0||isTimed()||supportsAuto()?View.VISIBLE:View.GONE);
+            capture.setText(effortAt==0?local("Start set","Iniciar série"):counting?local("Stop counting","Parar contagem"):
+                isTimed()?local("Start timer","Cronometrar"):local("Count with wrist","Contar pelo pulso"));
+            submit.setText(local("End set","Encerrar série"));
+            submit.setEnabled(pending==null&&!item.optBoolean("needsLoad"));
+            submit.setAlpha(submit.isEnabled()?1f:.5f);
+            capture.setEnabled(pending==null);
+        }
+        pulsePermission.setVisibility(active&&heartSensor!=null&&!hasPulsePermission()?View.VISIBLE:View.GONE);
+        pulsePermission.setText(local("Allow heart rate","Permitir frequência"));
+        String message = pending!=null?local("Set waiting to sync","Série aguardando sincronização"):
+            item.optBoolean("needsLoad")?local("Enter load on the phone","Informe a carga no celular"):
+            switch (feedback) {
+                case "logged" -> local("Set synced","Série sincronizada");
+                case "invalid" -> local("Check the set on the phone","Confira a série no celular");
+                case "stale" -> local("The phone already changed sets","A série mudou no celular");
+                case "count" -> local("Add completed reps first","Informe as repetições concluídas");
+                case "storage" -> local("Could not save the set","Não foi possível salvar a série");
+                default -> active ? "" : local("Waiting for the paired phone","Aguardando o celular pareado");
+            };
+        connection.setText(message);
+        refreshReadings(System.currentTimeMillis());
+    }
+
+    private void refreshReadings(long now) {
+        timer.setText(hasWorkout()?clock(elapsed(now)):"—");
+        countLabel.setText(Integer.toString(isTimed()&&counting?timedValue():count)+(isTimed()?" s":""));
+        long rest = pending==null&&effortAt>0?0:Math.max(0,(Math.max(localRestEnd,workout.optLong("rest"))-now+999)/1000);
+        restLabel.setVisibility(rest>0||effortAt>0?View.VISIBLE:View.GONE);
+        restLabel.setText(rest>0?local("Rest ","Descanso ")+clock(rest):local("Effort ","Esforço ")+clock(Math.max(0,(now-effortAt)/1000)));
+        int live = bpm>0&&SystemClock.elapsedRealtime()-pulseAt<15_000?bpm:-1;
+        pulseLabel.setText(live>0?live+" bpm":"— bpm");
+        int kcal = calories(now);
+        calorieLabel.setText(kcal>=0?"~"+kcal+" kcal":"— kcal");
+    }
+
+    private TextView text(LinearLayout box, int size, int color, boolean strong) {
+        TextView text = new TextView(this);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        text.setGravity(Gravity.CENTER);
+        if(strong) text.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        text.setPadding(dp(1),dp(2),dp(1),dp(2));
+        box.addView(text,new LinearLayout.LayoutParams(-2,-2));
+        return text;
+    }
+
+    private LinearLayout row(LinearLayout box) {
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER);
+        box.addView(line,new LinearLayout.LayoutParams(-1,-2));
+        return line;
+    }
+
+    private TextView action(LinearLayout box,String title,Runnable clicked,boolean primary) {
+        TextView button = text(box,12,primary?BG:WHITE,true);
+        button.setText(title);
+        button.setMinimumHeight(dp(40));
+        button.setMinWidth(dp(40));
+        button.setPadding(dp(9),dp(4),dp(9),dp(4));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(primary?PINK:PANEL);
+        shape.setCornerRadius(dp(16));
+        button.setBackground(shape);
+        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)button.getLayoutParams();
+        params.setMargins(dp(2),dp(2),dp(2),dp(2));
+        button.setLayoutParams(params);
+        button.setOnClickListener(v -> clicked.run());
+        button.setFocusable(true);
+        button.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view,info);
+                info.setClassName(android.widget.Button.class.getName());
+            }
+        });
+        return button;
+    }
+
+    private String decimal(double number) {
+        return String.format(portuguese()?Locale.forLanguageTag("pt-BR"):Locale.ENGLISH,"%s",
+            java.text.NumberFormat.getNumberInstance(portuguese()?Locale.forLanguageTag("pt-BR"):Locale.ENGLISH).format(number));
+    }
+
+    private static String clock(long seconds) {
+        long hours=seconds/3600;
+        return hours>0?String.format(Locale.ROOT,"%d:%02d:%02d",hours,seconds/60%60,seconds%60):
+            String.format(Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);
+    }
+
+    private boolean portuguese() {
+        String select=workout.optString("language");
+        return select.isEmpty()?getResources().getConfiguration().getLocales().get(0).getLanguage().equals("pt"):select.equals("pt-BR");
+    }
+
+    private static JSONObject parse(String payload) {
+        if (payload == null || payload.isEmpty()) return null;
+        try {
+            return new JSONObject(payload);
+        } catch (JSONException ignored) {
+            return null;
+        }
+    }
+
+    private String local(String english, String portuguese) {
+        return portuguese() ? portuguese : english;
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

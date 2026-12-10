@@ -1,0 +1,5 @@
+<resources>
+    <string name="renderer_stopped">O Android System WebView parou. Seus treinos salvos continuam neste dispositivo.</string>
+    <string name="restart_app">Reiniciar Rep Reactor</string>
+    <string name="health_privacy">Rep Reactor · Dados de saúde\n\nSe você permitir o acesso, o Rep Reactor lê os registros selecionados de sono, exercícios, passos, distância, frequência cardíaca e frequência cardíaca em repouso no Health Connect do Android. O app usa esses dados na linha do tempo de recuperação no dispositivo. Cada registro importado mostra sua fonte.\n\nO Rep Reactor guarda seus dados neste dispositivo e não usa servidores nem publicidade. O acesso ao Health Connect é somente para leitura. A exportação inclui registros importados quando disponíveis e salva o arquivo no local que você escolher.\n\nVocê pode revogar o acesso no Health Connect a qualquer momento. Para remover as cópias já importadas, vá até Recuperação, abra o Health Connect e toque em Limpar dados importados.</string>
+</resources>

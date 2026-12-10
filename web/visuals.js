@@ -1,0 +1,125 @@
+'use strict';
+const glyphs = {
+ photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 5"/>',
+ grip:'<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>',
+ bolt:'<path d="M13 2 4 14h7l-1 8 10-12h-7z"/>',
+ home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+ dumbbell:'<path d="M6 6v12m12-12v12M3 9v6m18-6v6M6 12h12"/>',
+ chart:'<path d="M3 3v18h18M7 15l4-4 4 2 5-6"/><path d="M17 7h3v3"/>',
+ heart:'<path d="M20.8 8.7c0 4.8-8.8 10-8.8 10S3.2 13.5 3.2 8.7a4.7 4.7 0 0 1 8.8-2.5 4.7 4.7 0 0 1 8.8 2.5Z"/><path d="M6 11h3l1.3-2 2.2 4L14 11h4"/>',
+ history:'<path d="M3 12a9 9 0 1 1 2.7 6.4M3 6v6h6m3-4v4l3 2"/>',
+ gear:'<path d="m10 3-.5 2.3-2 .9-2-.9L3 8l1.4 1.7v2.6L3 14l2.5 2.7 2-.9 2 .9.5 2.3h4l.5-2.3 2-.9 2 .9L21 14l-1.4-1.7V9.7L21 8l-2.5-2.7-2 .9-2-.9L14 3z"/><circle cx="12" cy="11" r="2.5"/>',
+ chevron:'<path d="m9 5 7 7-7 7"/>',back:'<path d="m13 5-7 7 7 7m-7-7h14"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>', check:'<path d="m4 12 5 5L20 6"/>', x:'<path d="m6 6 12 12M18 6 6 18"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/>',
+ timer:'<circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 7v4l2 2m4-8 2-2"/>',
+ stack:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+ person:'<circle cx="12" cy="5" r="2"/><path d="M3 9l9 2 9-2m-9 2v5m0 0-4 5m4-5 4 5"/>',
+ trophy:'<path d="M8 4h8v7a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 3v5m-4 0h8"/>',
+ run:'<circle cx="15.5" cy="4.5" r="2"/><path d="m4 12 5-4h4l3 5h4m-7-5-3 7 4 2 2 4m-6-6-3 4H3"/>',
+ edit:'<path d="m13 6 5 5M4 20l4-1 12-12-4-4L4 15z"/>',
+ swap:'<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5V4H4v12h1"/>',
+ arrowup:'<path d="m6 10 6-6 6 6m-6-6v16"/>',arrowdown:'<path d="m6 14 6 6 6-6m-6 6V4"/>',
+ moon:'<path d="M20.8 15.5A8.5 8.5 0 0 1 8.5 3.2a9 9 0 1 0 12.3 12.3Z"/>',
+ download:'<path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/>',
+ spark:'<path d="m12 2 2 7 7 3-7 3-2 7-3-7-7-3 7-3zM20 2v5m-2-3h5"/>',
+ refresh:'<path d="M20 7a9 9 0 0 0-15-2L3 8m0-5v5h5m-4 9a9 9 0 0 0 15 2l2-3m0 5v-5h-5"/>',
+ notes:'<path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h4"/>',
+ radio:'<circle cx="12" cy="12" r="2"/><path d="M6.4 6.4a8 8 0 0 0 0 11.2m11.2 0a8 8 0 0 0 0-11.2M3 3a13 13 0 0 0 0 18m18 0a13 13 0 0 0 0-18"/>'
+};
+const icon = (name) => '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(glyphs[name]||glyphs.bolt)+'</svg>';
+const heroArt = `<svg class="hero-art" viewBox="0 0 350 245" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+ <defs>
+  <radialGradient id="halo"><stop stop-color="#e833bb" stop-opacity=".65"/><stop offset=".62" stop-color="#7e32e5" stop-opacity=".25"/><stop offset="1" stop-color="#542593" stop-opacity="0"/></radialGradient>
+  <linearGradient id="plate" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#fec1fa"/><stop offset=".2" stop-color="#b145c8"/><stop offset=".52" stop-color="#4b1d77"/><stop offset=".78" stop-color="#241439"/><stop offset="1" stop-color="#ea55d4"/></linearGradient>
+  <linearGradient id="shaft" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fae0f6"/><stop offset=".3" stop-color="#cb79dc"/><stop offset=".63" stop-color="#57256c"/><stop offset="1" stop-color="#f286e5"/></linearGradient>
+  <pattern id="knurl" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-2 2 2-2m-4 11L9-2M5 9l4-4M-2 5l4 4m-4-11L9 9M5-2l4 4" stroke="#edc6f2" stroke-opacity=".32" stroke-width=".55"/></pattern>
+  <filter id="blur"><feGaussianBlur stdDeviation="7"/></filter>
+ </defs>
+ <path fill="url(#halo)" d="M30 0h320v245H30z"/>
+ <g fill="none" stroke="#ba56db" opacity=".38">
+  <path d="M-30 243 156 174h194M30 245l143-71m-92 71 108-71m-56 71 72-71m-16 71 34-71m24 71-7-71m63 71-49-71m99 71-82-71m113 48-98-48M28 221h322M71 207h279M105 194h245M130 184h220"/>
+  <circle cx="233" cy="97" r="79"/><circle cx="233" cy="97" r="68" stroke-dasharray="2 7"/><circle cx="233" cy="97" r="89" stroke-dasharray="45 17 6 26 102 100"/>
+ </g>
+ <ellipse cx="237" cy="198" rx="111" ry="13" fill="#f142cc" opacity=".32" filter="url(#blur)"/>
+ <g transform="translate(228 107) rotate(-28)">
+  <rect x="-107" y="-10" width="224" height="20" rx="10" fill="url(#shaft)" stroke="#f3a3f5" stroke-width="1.4"/>
+  <rect x="-46" y="-9" width="88" height="18" rx="6" fill="url(#knurl)"/>
+  <path d="M-96-39-76-48-48-42-36-26v52l-12 16-28 6-20-9Z" fill="url(#plate)" stroke="#f184ed" stroke-width="1.4"/>
+  <path d="M-94-38-80-31-69-15v31l-10 15-15 8-13-12v-54Z" fill="#5c287c" stroke="#f184ed" stroke-width="1.6"/>
+  <path d="M-96-30-86-25-77-13v27l-9 11-10 5-5-7v-46Z" fill="#2c163e" stroke="#aa57b6" stroke-width="1.2"/>
+  <path d="M-76-48l12 11 12 16v42l-12 16-12 11m-9-83 15-3 23 10m-38 64 15 3 23-10" fill="none" stroke="#ffb0ed" stroke-opacity=".65"/>
+  <path d="M49-43 72-54 103-49 119-31v62l-16 18-31 5-23-11Z" fill="url(#plate)" stroke="#f4a4f3" stroke-width="1.7"/>
+  <path d="M50-42 68-35 81-17v34L68 35l-18 8-14-15v-56Z" fill="#703695" stroke="#f8a1f0" stroke-width="1.7"/>
+  <path d="m50-34 13 5 10 14v30L63 29l-13 5-8-9v-50Z" fill="#2e1947" stroke="#bb64d5" stroke-width="1.3"/>
+  <path d="M72-54l13 11 14 19v48L85 43 72 54m-8-94 16-4 24 12m-40 72 16 4 24-12" fill="none" stroke="#ffb0ed" stroke-opacity=".72"/>
+  <path d="M46-3h22m-11-11V8m48-28v25" stroke="#ffa4f1" stroke-width="1.1" opacity=".8"/>
+ </g>
+ <g fill="#f9a1ef"><circle cx="168" cy="42" r="2.2"/><circle cx="295" cy="34" r="1.8"/><circle cx="331" cy="135" r="2"/><circle cx="176" cy="166" r="1.8"/><path d="M310 53h12m-6-6v12m-173 56h8m-4-4v8" stroke="#f9a1ef"/></g>
+ <g fill="#9beffa"><circle cx="274" cy="165" r="1.8"/><circle cx="209" cy="24" r="1.7"/><path d="M299 180h8m-4-4v8" stroke="#9beffa"/></g>
+</svg>`;
+
+const anatomy = {
+ front:[
+  ['Shoulders','M43 31 30 33 23 42 20 51 29 54 35 46 44 41Z'],
+  ['Chest','M44 41 36 47 33 57 38 63 49 65 53 61V43Z'],
+  ['Biceps','M20 52 30 55 27 68 23 75 15 71Z'],
+  ['Forearms','M15 72 23 76 19 88 12 101 7 98 9 85Z'],
+  ['Abs','M51 65 39 64 39 80 43 91 53 99V66Z'],
+  ['Obliques','M37 64 33 60 32 69 36 78 33 91 41 91 37 80Z'],
+  ['Abductors','M32 92 42 92 48 106 39 119 30 117 28 110Z'],
+  ['Quads','M30 118 39 120 45 113 46 128 42 151 34 158 29 146Z'],
+  ['Adductors','M49 103 53 108 51 122 47 138 45 144 48 125 45 113Z'],
+  ['Calves','M30 158 37 161 43 154 42 171 36 188 30 191 29 177Z']
+ ],
+ back:[
+  ['Shoulders','M43 32 31 33 23 42 20 52 29 54 34 46Z'],
+  ['Traps','M46 27 43 35 39 43 46 52 53 56V32Z'],
+  ['Upper back','M37 44 32 49 36 58 44 60 53 57 46 54 41 48Z'],
+  ['Lats','M31 52 36 60 45 63 53 59 50 69 45 75 38 77 34 71Z'],
+  ['Triceps','M20 53 30 55 28 64 23 75 15 71Z'],
+  ['Forearms','M15 72 23 76 19 88 12 101 7 98 9 85Z'],
+  ['Lower back','M51 72 46 77 38 79 35 89 44 92 53 88V73Z'],
+  ['Glutes','M33 91 43 94 53 90 53 106 48 114 37 115 29 109Z'],
+  ['Abductors','M29 108 36 116 42 117 32 130 29 125Z'],
+  ['Hamstrings','M44 116 51 113 50 123 46 147 41 155 32 151 31 133Z'],
+  ['Calves','M31 155 41 158 42 166 39 181 34 190 29 190 28 175Z']
+ ]
+};
+const silhouette = 'M53 5c-6 0-10 6-10 12 0 5 2 9 4 12l-4 3-12 1-9 8-4 14-4 16-5 11-3 16-4 6v9l5 2 7-12 4-12 7-14 5-12 5 12-3 12-5 16v14l-1 12 2 16 1 10-2 19 1 15-7 8 2 5h13l3-5v-12l6-20 1-17 4-24 4-11 4 11 4 24 1 17 6 20v12l3 5h13l2-5-7-8 1-15-2-19 1-10 2-16-1-12v-14l-5-16-3-12 5-12 5 12 7 14 4 12 7 12 5-2v-9l-4-6-3-16-5-11-4-16-4-14-9-8-12-1-4-3c3-3 5-7 5-12 0-6-5-12-11-12z';
+function bodyMap(data, targets, active, complete){
+ const states=(r)=>{
+  const d=data[r];
+  if(!targets)return d.direct?'#f471d4':d.secondary?'#8353ac':'#382942';
+  if(targets[r]>0&&d.direct>=targets[r])return '#74dfce';
+  if(d.direct)return '#f471d4';
+  if(d.secondary)return '#8353ac';
+  return complete&&targets[r]>0?'#84566b':'#382942';
+ };
+ return '<div class="body-grid">'+['front','back'].map(side=>{
+  const sideLabel=tr(side==='front'?'Front':'Rear');
+  const cells=anatomy[side].map(([r,p])=>'<path tabindex="0" role="button" aria-label="'+esc(tr(r))+'" aria-pressed="'+(active===r)+'" data-act="region" data-id="'+r+'" class="body-part" style="fill:'+states(r)+(active===r?';stroke:#fff':'')+'" d="'+p+'"><title>'+esc(tr(r))+'</title></path>').join('');
+  return '<div><svg viewBox="0 0 106 209" aria-label="'+esc(sideLabel)+'"><path d="'+silhouette+'" fill="#30243c" stroke="#61456c" stroke-width="1.1"/>'+cells+'<g transform="translate(106 0) scale(-1 1)" aria-hidden="true">'+cells.replaceAll('tabindex="0"','tabindex="-1"').replaceAll('role="button"','')+'</g></svg><span class="body-label">'+esc(sideLabel)+'</span></div>';
+ }).join('')+'</div>';
+}
+function graph(points, unit, color='var(--graph-pink)', floor=0, ceiling=0){
+ const valid=points.filter(p=>p.value!==null);
+ if(!valid.length)return "<p class=\"muted\">"+tr("Log a session to see this trend.")+"</p>";
+ const W=400,H=140, pos={left:42,right:380,top:13,bottom:111};
+ const max = Math.max(ceiling, ...valid.map(p=>p.value),floor+1);
+ const min = Math.min(floor,...valid.map(p=>p.value));
+ const pX=(i)=>points.length===1?211:pos.left+i*(pos.right-pos.left)/(points.length-1);
+ const pY=(n)=>pos.bottom-(n-min)/(max-min)*(pos.bottom-pos.top);
+ const ticks=[max,(min+max)/2,min].map(n=>'<path d="M '+pos.left+' '+pY(n)+'H '+pos.right+'" stroke="var(--graph-grid)"/><text x="0" y="'+(pY(n)+4)+'">'+fmt(n)+'</text>').join('');
+ const groups=[];
+ for(const [i,p] of points.entries()){
+  if(p.value===null){if(groups.at(-1)?.length)groups.push([]);continue;}
+  if(!groups.length)groups.push([]);
+  groups.at(-1).push([pX(i),pY(p.value)]);
+ }
+ const lines=groups.filter(g=>g.length>1).map(g=>'<polyline points="'+g.map(x=>x.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>').join('');
+ const dots=points.map((p,i)=>p.value===null?'':'<circle cx="'+pX(i)+'" cy="'+pY(p.value)+'" r="4" fill="'+color+'" stroke="var(--graph-dot)" stroke-width="1.5"><title>'+esc(p.label)+' · '+fmt(p.value)+' '+esc(unit)+'</title></circle>').join('');
+ const labels=points.map((p,i)=>i===0||i===points.length-1||points.length>3&&i===Math.floor(points.length/2)?'<text x="'+pX(i)+'" y="132" text-anchor="middle">'+esc(p.label)+'</text>':'').join('');
+ return '<svg class="graph" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(tr('{0} trend, {1} data points',unit,valid.length))+'">'+ticks+lines+dots+labels+'</svg>';
+}

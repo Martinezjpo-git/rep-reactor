@@ -1,0 +1,6 @@
+The Android phone and Wear OS apps include AndroidX libraries from the Android Open Source Project, distributed under the Apache License 2.0.
+
+The Wear Data Layer uses Google Play services client libraries, distributed under the Android SDK Terms.
+https://developer.android.com/studio/terms
+
+The source archive lists the exact Maven coordinates in wear/dependencies.txt.
