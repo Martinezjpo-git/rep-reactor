@@ -1,0 +1,4 @@
+com.google.android.gms|play-services-auth|21.2.0|aar
+com.google.android.gms|play-services-auth-base|18.0.10|aar
+com.google.android.gms|play-services-auth-api-phone|18.0.2|aar
+com.google.android.gms|play-services-fido|20.0.1|aar

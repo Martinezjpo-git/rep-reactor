@@ -1,0 +1,7 @@
+LibADB Android 3.1.1, copyright 2021 Muntashir Al-Islam, Apache 2.0
+https://github.com/MuntashirAkon/libadb-android
+Conscrypt Android 2.5.3, Apache 2.0, see Conscrypt.txt
+Bouncy Castle 1.87, see BouncyCastle.html
+SPAKE2 Java 2.2.1, copyright 2021 Muntashir Al-Islam, LGPL 3.0
+https://github.com/MuntashirAkon/spake2-java/tree/2.2.1
+The library is used unmodified. You may replace it and rebuild with the installer build script.

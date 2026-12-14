@@ -33,11 +33,14 @@ public final class MainActivity extends Activity {
     private static final int SAVE_FILE = 10;
     private static final int RESTORE_FILE = 11;
     private static final int HEALTH = 12;
-    private static final int MAX_FILE_BYTES = 10_000_000;
+    private static final int MAX_FILE_BYTES = 100_000_000;
     private static final Set<String> ASSETS = new java.util.HashSet<>(
-        java.util.Arrays.asList("index.html", "style.css", "model.js", "visuals.js", "planner.js", "wear-bridge.js", "recovery.js", "app.js", "i18n.js", "gym-catalog.js", "exercise-images.js", "inter.woff2", "space.woff2"));
+        java.util.Arrays.asList("index.html", "style.css", "model.js", "visuals.js", "planner.js", "wear-bridge.js", "recovery.js", "training.js", "wellness.js", "dashboard.js", "fflate.js", "reports.js", "workbook.js", "app.js", "i18n.js", "gym-catalog.js", "exercise-images.js", "inter.woff2", "space.woff2"));
     private static final Pattern EXERCISE_IMAGE = Pattern.compile("exercises/[a-z0-9]+(?:-[a-z0-9]+)*-(0|1|thumb)\\.jpg");
     private final ExecutorService files = Executors.newSingleThreadExecutor();
+    private DriveReports drive;
+    private GeminiCoach coach;
+    private final ExecutorService coaching = Executors.newSingleThreadExecutor();
     private WebView web;
     private String exportContent;
     private WearLink wear;
@@ -47,6 +50,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved != null) exportContent = saved.getString("exportContent");
+        drive=new DriveReports(this,files,reply->callback("onDriveReport",JSONObject.quote(reply)));
+        coach=new GeminiCoach(this,coaching,text->callback("onCoach",text==null?"null":JSONObject.quote(text)));
         web = new WebView(this);
         web.setBackgroundColor(UiAppearance.background(UiAppearance.dark(this)));
         WebSettings settings = web.getSettings();
@@ -57,7 +62,21 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSupportMultipleWindows(false);
         if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);
+        android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+        container.addView(web);
+        container.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                webReady = true;
+                callback("onWearReady","null");
+                if (watchPayload != null) callback("onWearData",watchPayload);
+                resumeDraft();
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !ROOT.concat("index.html").equals(request.getUrl().toString());
             }
@@ -84,8 +103,27 @@ public final class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new ReactorBridge(), "NativeReactor");
-        setContentView(web);
+        setContentView(container);
+        wear = new WearLink(this,false,this::receiveWatch);
+        wear.open();
         web.loadUrl(ROOT + "index.html");
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        resumeDraft();
+    }
+
+    private void resumeDraft() {
+        if(webReady && DailyWidget.OPEN.equals(getIntent().getAction())){
+            getIntent().setAction(Intent.ACTION_MAIN);
+            callback("openDashboard","null");
+        }
+        if (webReady && WorkoutAlerts.RESUME.equals(getIntent().getAction())) {
+            getIntent().setAction(Intent.ACTION_MAIN);
+            callback("resumeDraft","null");
+        }
     }
 
     @Override public void onConfigurationChanged(Configuration config) {
@@ -114,6 +152,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (wear != null) wear.refresh();
+        if(webReady)callback("receiveMorning","null");
     }
 
     private void receiveWatch(String payload) {
@@ -129,6 +168,7 @@ public final class MainActivity extends Activity {
         super.onDestroy();
         if (wear != null) wear.close();
         files.shutdown();
+        coaching.shutdownNow();
         if (web != null) {
             web.removeJavascriptInterface("NativeReactor");
             web.destroy();
@@ -147,6 +187,22 @@ public final class MainActivity extends Activity {
     }
 
     public final class ReactorBridge {
+        @JavascriptInterface public String coachModel(){return coach.model();}
+        @JavascriptInterface public void coachSettings(){runOnUiThread(coach::settings);}
+        @JavascriptInterface public void askCoach(String data){runOnUiThread(()->coach.confirm(data));}
+        @JavascriptInterface public void widget(String data){DailyWidget.publish(MainActivity.this,data);}
+
+        @JavascriptInterface public void alerts(String payload) {
+            runOnUiThread(() -> WorkoutAlerts.update(MainActivity.this,payload));
+        }
+
+        @JavascriptInterface public void allowAlerts() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},13);
+            });
+        }
+
         @JavascriptInterface public void publishWear(String payload) {
             runOnUiThread(() -> {
                 if (wear != null) wear.publish(payload);
@@ -201,14 +257,46 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public String historyData(){return HealthArchive.read(MainActivity.this,"archive");}
+        @JavascriptInterface public boolean storeHistory(String content){return HealthArchive.write(MainActivity.this,"archive",content);}
+        @JavascriptInterface public String morningData(){return HealthArchive.read(MainActivity.this,"recent");}
+        @JavascriptInterface public void resetMorning(){
+            HealthArchive.write(MainActivity.this,"recent","");
+            MorningJob.configure(MainActivity.this,"",false,false);
+            MorningJob.prefs(MainActivity.this).edit().remove("reply").remove("context").remove("date").apply();
+        }
+        @JavascriptInterface public void morningContext(String context){
+            if(context.length()<90000)MorningJob.prefs(MainActivity.this).edit().putString("context",context).apply();
+        }
+        @JavascriptInterface public String morningStatus(){
+            var p=MorningJob.prefs(MainActivity.this);
+            try{return new JSONObject().put("time",p.getString("time","")).put("refresh",p.getBoolean("refresh",false))
+                .put("ai",p.getBoolean("ai",false)).put("reply",p.getString("reply","")).put("date",p.getString("date","")).toString();}
+            catch(Exception e){return "{}";}
+        }
+        @JavascriptInterface public void scheduleMorning(String time,boolean refresh,boolean ai){
+            MorningJob.configure(MainActivity.this,time,refresh,ai);
+        }
+        @JavascriptInterface public void googleSheet(String title,String base64){
+            runOnUiThread(()->drive.start(title,base64));
+        }
+        @JavascriptInterface public void openSheet(String id){
+            if(id.matches("[A-Za-z0-9_-]{10,180}"))runOnUiThread(()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://docs.google.com/spreadsheets/d/"+id+"/edit")));}
+                catch(ActivityNotFoundException ignored){}
+            });
+        }
         @JavascriptInterface public void syncHealth(String workoutEnds) {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 34) {
-                    HealthReader.read(MainActivity.this, workoutEnds, result -> callback("onNativeHealthData", result.toString()));
+                    boolean history=workoutEnds.startsWith("history:");
+                    HealthReader.read(MainActivity.this,history?workoutEnds.substring(8):workoutEnds,
+                        java.util.concurrent.ForkJoinPool.commonPool(), result -> callback("onNativeHealthData", result.toString()),history?0:29);
                 }
             });
         }
 
+        @JavascriptInterface public void privacy(){runOnUiThread(()->startActivity(new Intent(MainActivity.this,PrivacyActivity.class)));}
         @JavascriptInterface public void openHealthSettings() {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 34) {
@@ -224,7 +312,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void saveFile(String name, String mime, String content) {
             runOnUiThread(() -> {
                 if (exportContent != null) return;
-                exportContent = content;
+                exportContent = DriveReports.XLSX.equals(mime)?"xlsx:"+content:content;
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(mime)
@@ -254,12 +342,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 13) callback("refreshAlerts","null");
         if (request == HEALTH) callback("onNativeHealthPermission", "null");
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if(request==DriveReports.AUTHORIZE){drive.finish(result==RESULT_OK?data:null);return;}
         if (request == SAVE_FILE) {
             String content = exportContent;
             exportContent = null;
@@ -271,7 +361,8 @@ public final class MainActivity extends Activity {
             files.execute(() -> {
                 try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
                     if (stream == null) throw new IOException("No output stream");
-                    stream.write(content.getBytes(StandardCharsets.UTF_8));
+                    if(content.startsWith("xlsx:"))stream.write(android.util.Base64.decode(content.substring(5),android.util.Base64.DEFAULT));
+                    else stream.write(content.getBytes(StandardCharsets.UTF_8));
                     message("Export saved.");
                 } catch (IOException | SecurityException error) {
                     message("Could not save the export.");

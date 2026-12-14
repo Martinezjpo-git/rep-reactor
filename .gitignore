@@ -7,3 +7,7 @@
 /dist/
 *.keystore
 .env
+
+*.aab
+*.pfx
+*.jceks

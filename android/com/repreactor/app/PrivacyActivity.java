@@ -20,6 +20,10 @@ public final class PrivacyActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(UiAppearance.background(dark));
         scroll.addView(text);
+        scroll.setOnApplyWindowInsetsListener((v,i)->{
+            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+            return i;
+        });
         setContentView(scroll);
     }
 }

@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.repreactor.app" android:versionCode="601" android:versionName="1.5.0">
-    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    package="com.repreactor.app" android:versionCode="605" android:versionName="1.7.0">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.heartrate" android:required="false" />
-    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.BODY_SENSORS" android:maxSdkVersion="35" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <queries><package android:name="com.google.android.gms" /></queries>
     <application android:label="Rep Reactor Watch" android:icon="@drawable/reactor_icon"
         android:theme="@style/WatchTheme" android:allowBackup="false"

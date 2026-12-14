@@ -1,0 +1,4 @@
+e6fcb495a20a507ca4a125afc9c554e838a84b3a15fbcc29f7deafd0f88bbb58 https://jitpack.io/com/github/MuntashirAkon/libadb-android/3.1.1/libadb-android-3.1.1.aar
+e148e36dd66c92be4eb0eea9b09d054454014eff245640e985241f53160168fd https://jitpack.io/com/github/MuntashirAkon/spake2-java/spake2-java/2.2.1/spake2-java-2.2.1.jar
+551ae4e301c571760d1791e647db6ed1dcb10d34dcae7aa12b67f220f2ce98d1 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-android/2.5.3/conscrypt-android-2.5.3.aar
+0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk15to18/1.87/bcprov-jdk15to18-1.87.jar

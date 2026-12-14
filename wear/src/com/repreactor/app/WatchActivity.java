@@ -49,6 +49,12 @@ public final class WatchActivity extends Activity implements SensorEventListener
     private JSONObject workout = new JSONObject();
     private JSONObject pending;
     private String statsSession = "";
+    private int effortSamples, effortSum, effortPeak;
+    private long firstSample,lastSample;
+    private double selectedKg=-1;
+    private TextView weight;
+    private LinearLayout loadRow;
+    private View ring;
     private int samples;
     private double bpmTotal;
     private int bpm = -1;
@@ -135,6 +141,9 @@ public final class WatchActivity extends Activity implements SensorEventListener
         if (!oldSession.equals(sessionId()) || !oldSet.equals(current().optString("set"))) {
             stopCounting();
             if (pending==null) feedback="";
+            selectedKg=-1;
+            effortSamples=effortSum=effortPeak=0;
+            firstSample=lastSample=0;
             count = 0;
             effortAt=0;
             phoneEffortSeen=0;
@@ -152,8 +161,7 @@ public final class WatchActivity extends Activity implements SensorEventListener
             phoneEffortSeen=phoneStart;
             if(effortAt==0){effortAt=phoneStart;startCapture();}
         }
-        if (hasWorkout()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
         updateSensors();
         render();
     }
@@ -193,7 +201,7 @@ public final class WatchActivity extends Activity implements SensorEventListener
     }
 
     private void submit() {
-        if (pending != null || !hasSet() || current().optBoolean("needsLoad")) return;
+        if (pending != null || !hasSet() || current().optBoolean("needsLoad") && selectedKg<0) return;
         stopCounting();
         if (count < 1) {
             feedback = "count";
@@ -207,6 +215,16 @@ public final class WatchActivity extends Activity implements SensorEventListener
             command.put("entry", current().optString("entry"));
             command.put("set", current().optString("set"));
             command.put("reps", count);
+            if(selectedKg>=0)command.put("kg",selectedKg);
+            if(effortSamples>=2){
+                JSONObject pulse=new JSONObject();
+                pulse.put("mean",Math.round((double)effortSum/effortSamples));
+                pulse.put("peak",effortPeak);
+                pulse.put("n",effortSamples);
+                pulse.put("first",firstSample);
+                pulse.put("last",lastSample);
+                command.put("pulse",pulse);
+            }
             command.put("started",effortAt);
             command.put("ended",System.currentTimeMillis());
         } catch (JSONException error) {
@@ -232,8 +250,12 @@ public final class WatchActivity extends Activity implements SensorEventListener
         }
     }
 
+    private static String heartPermission() {
+        return android.os.Build.VERSION.SDK_INT >= 36 ? "android.permission.health.READ_HEART_RATE" : Manifest.permission.BODY_SENSORS;
+    }
+
     private boolean hasPulsePermission() {
-        return checkSelfPermission(Manifest.permission.BODY_SENSORS) == PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(heartPermission()) == PackageManager.PERMISSION_GRANTED;
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
@@ -276,13 +298,13 @@ public final class WatchActivity extends Activity implements SensorEventListener
     }
 
     private int timedValue() {
-        return timedAt > 0 ? (int)Math.min(3600, timedBase + (SystemClock.elapsedRealtime() - timedAt) / 1000) : count;
+        return timedAt > 0 ? (int)Math.min(Integer.MAX_VALUE, timedBase + (SystemClock.elapsedRealtime() - timedAt) / 1000) : count;
     }
 
     private void adjust(int delta) {
         if (pending != null || !hasSet()) return;
         if (timedAt > 0) stopCounting();
-        count = Math.max(0,Math.min(3600,count+delta));
+        count = (int)Math.max(0,Math.min(isTimed()?Integer.MAX_VALUE:3600,(long)count+delta));
         feedback = "";
         render();
     }
@@ -297,6 +319,14 @@ public final class WatchActivity extends Activity implements SensorEventListener
                 if (now - pulseAt >= 1000 || pulseAt == 0) {
                     samples++;
                     bpmTotal += value;
+                    long time=System.currentTimeMillis()-Math.max(0,now-event.timestamp/1000000L);
+                    if(effortAt>0&&pending==null&&time>=effortAt&&time>lastSample){
+                        if(effortSamples==0)firstSample=time;
+                        lastSample=time;
+                        effortSamples++;
+                        effortSum+=bpm;
+                        effortPeak=Math.max(effortPeak,bpm);
+                    }
                 }
                 if (now - pulseAt >= 1000 || pulseAt == 0) pulseAt = now;
             }
@@ -344,44 +374,91 @@ public final class WatchActivity extends Activity implements SensorEventListener
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         int side = dp(getResources().getConfiguration().isScreenRound() ? 21 : 12);
-        root.setPadding(side,dp(20),side,dp(22));
+        int rim = getResources().getConfiguration().isScreenRound()
+            ? Math.max(dp(24),getResources().getDisplayMetrics().heightPixels/7) : dp(14);
+        root.setPadding(side,rim,side,rim);
+        view.setFocusableInTouchMode(true);
+        view.setOnGenericMotionListener((v,event) -> {
+            if (event.getAction()!=android.view.MotionEvent.ACTION_SCROLL) return false;
+            float ticks=event.getAxisValue(android.view.MotionEvent.AXIS_SCROLL);
+            if (ticks==0) return false;
+            view.smoothScrollBy(0,Math.round(-ticks*dp(44)));
+            return true;
+        });
+        view.requestFocus();
         view.addView(root);
-        setContentView(view);
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+        frame.addView(view);
+        ring=new View(this){
+            final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas){
+                if(!hasWorkout())return;
+                float inset=dp(4), radius=Math.min(getWidth(),getHeight())/2f-inset;
+                float x=getWidth()/2f,y=getHeight()/2f;
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(3));
+                paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                paint.setColor(PANEL);
+                canvas.drawArc(x-radius,y-radius,x+radius,y+radius,140,260,false,paint);
+                float ratio=elapsed(System.currentTimeMillis())/(60f*Math.max(1,workout.optInt("goalMinutes",60)));
+                paint.setColor(ratio>=1?CYAN:PINK);
+                canvas.drawArc(x-radius,y-radius,x+radius,y+radius,140,260*Math.min(1,ratio),false,paint);
+            }
+        };
+        if(getResources().getConfiguration().isScreenRound())frame.addView(ring);
+        setContentView(frame);
 
         label = text(root,11,PINK,true);
-        timer = text(root,28,WHITE,true);
+        timer = text(root,24,WHITE,true);
         restLabel = text(root,11,CYAN,true);
         currentName = text(root,16,WHITE,true);
         currentName.setMaxLines(3);
         currentName.setEllipsize(TextUtils.TruncateAt.END);
-        nextName = text(root,10,MUTED,false);
+        setLabel = text(root,12,CYAN,true);
+        nextName = text(root,11,MUTED,false);
         nextName.setMaxLines(2);
         nextName.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout metrics = row(root);
-        pulseLabel = text(metrics,12,CYAN,true);
-        calorieLabel = text(metrics,12,PINK,true);
+        pulseLabel = text(metrics,13,CYAN,true);
+        calorieLabel = text(metrics,13,PINK,true);
         pulseLabel.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         calorieLabel.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         setPanel = new LinearLayout(this);
         setPanel.setOrientation(LinearLayout.VERTICAL);
         setPanel.setGravity(Gravity.CENTER_HORIZONTAL);
         root.addView(setPanel,new LinearLayout.LayoutParams(-1,-2));
-        setLabel = text(setPanel,11,MUTED,false);
+
         LinearLayout countRow = row(setPanel);
         TextView minus = action(countRow,"−", () -> adjust(-1),false);
         minus.setContentDescription(local("Remove one","Remover um"));
         countLabel = text(countRow,19,WHITE,true);
-        countLabel.setMinimumWidth(dp(43));
+        countLabel.setMinimumWidth(dp(46));
         TextView plus = action(countRow,"+", () -> adjust(1),false);
         plus.setContentDescription(local("Add one","Adicionar um"));
         capture = action(setPanel,"",this::toggleCounting,false);
         submit = action(setPanel,"",this::submit,true);
-        pulsePermission = action(root,"",() -> requestPermissions(new String[]{Manifest.permission.BODY_SENSORS},PULSE_PERMISSION),false);
-        connection = text(root,10,MUTED,false);
+        loadRow=row(setPanel);
+        action(loadRow,"−",()->adjustLoad(-2.5),false).setContentDescription(local("Less weight","Menos carga"));
+        weight=text(loadRow,13,PINK,true);
+        weight.setMinimumWidth(dp(55));
+        action(loadRow,"+",()->adjustLoad(2.5),false).setContentDescription(local("More weight","Mais carga"));
+        pulsePermission = action(root,"",() -> requestPermissions(new String[]{heartPermission()},PULSE_PERMISSION),false);
+        connection = text(root,12,MUTED,false);
+        root.removeView(nextName);
+        root.addView(nextName);
+
+    }
+
+    private void adjustLoad(double delta){
+        if(pending!=null||!hasSet())return;
+        double base=selectedKg>=0?selectedKg:current().optDouble("kg",0);
+        selectedKg=Math.max(0,Math.min(3000,Math.round((base+delta)*1000)/1000.0));
+        render();
     }
 
     private void render() {
         boolean active = hasWorkout();
+        root.setKeepScreenOn(active && effortAt>0 && pending==null);
         JSONObject item = current();
         label.setText(active ? workout.optString("workout","Rep Reactor") : "REP REACTOR");
         currentName.setText(!active ? local("Start a workout on your phone","Inicie um treino no celular") :
@@ -389,23 +466,28 @@ public final class WatchActivity extends Activity implements SensorEventListener
         nextName.setText(hasSet() && !item.optString("next").isEmpty()
             ? local("Next · ","Próximo · ")+item.optString("next") : "");
         nextName.setVisibility(nextName.getText().length()>0?View.VISIBLE:View.GONE);
+        setLabel.setVisibility(hasSet()?View.VISIBLE:View.GONE);
         setPanel.setVisibility(hasSet()?View.VISIBLE:View.GONE);
         if (hasSet()) {
             String target = item.optInt("target")+(isTimed()?" s":local(" reps"," reps"));
-            String load = item.isNull("kg") ? "" : " · "+decimal(item.optDouble("kg"))+" kg";
+            boolean weighted=item.optBoolean("needsLoad")||!item.isNull("kg");
+            loadRow.setVisibility(weighted?View.VISIBLE:View.GONE);
+            String kg=selectedKg>=0?decimal(selectedKg):item.isNull("kg")?"—":decimal(item.optDouble("kg"));
+            weight.setText(kg+" kg");
+            String load=weighted?" · "+kg+" kg":"";
             setLabel.setText(local("Set ","Série ")+item.optInt("number")+"/"+item.optInt("sets")+" · "+target+load);
             capture.setVisibility(effortAt==0||isTimed()||supportsAuto()?View.VISIBLE:View.GONE);
             capture.setText(effortAt==0?local("Start set","Iniciar série"):counting?local("Stop counting","Parar contagem"):
                 isTimed()?local("Start timer","Cronometrar"):local("Count with wrist","Contar pelo pulso"));
             submit.setText(local("End set","Encerrar série"));
-            submit.setEnabled(pending==null&&!item.optBoolean("needsLoad"));
+            submit.setEnabled(pending==null&&(!item.optBoolean("needsLoad")||selectedKg>=0));
             submit.setAlpha(submit.isEnabled()?1f:.5f);
             capture.setEnabled(pending==null);
         }
         pulsePermission.setVisibility(active&&heartSensor!=null&&!hasPulsePermission()?View.VISIBLE:View.GONE);
         pulsePermission.setText(local("Allow heart rate","Permitir frequência"));
         String message = pending!=null?local("Set waiting to sync","Série aguardando sincronização"):
-            item.optBoolean("needsLoad")?local("Enter load on the phone","Informe a carga no celular"):
+            item.optBoolean("needsLoad")&&selectedKg<0?local("Choose kg below the set controls","Escolha a carga nos controles"):
             switch (feedback) {
                 case "logged" -> local("Set synced","Série sincronizada");
                 case "invalid" -> local("Check the set on the phone","Confira a série no celular");
@@ -419,6 +501,8 @@ public final class WatchActivity extends Activity implements SensorEventListener
     }
 
     private void refreshReadings(long now) {
+        ring.invalidate();
+        timer.setTextColor(hasWorkout() && elapsed(now)>=workout.optInt("goalMinutes",60)*60L ? CYAN : WHITE);
         timer.setText(hasWorkout()?clock(elapsed(now)):"—");
         countLabel.setText(Integer.toString(isTimed()&&counting?timedValue():count)+(isTimed()?" s":""));
         long rest = pending==null&&effortAt>0?0:Math.max(0,(Math.max(localRestEnd,workout.optLong("rest"))-now+999)/1000);
@@ -451,8 +535,8 @@ public final class WatchActivity extends Activity implements SensorEventListener
     private TextView action(LinearLayout box,String title,Runnable clicked,boolean primary) {
         TextView button = text(box,12,primary?BG:WHITE,true);
         button.setText(title);
-        button.setMinimumHeight(dp(40));
-        button.setMinWidth(dp(40));
+        button.setMinimumHeight(dp(48));
+        button.setMinWidth(dp(48));
         button.setPadding(dp(9),dp(4),dp(9),dp(4));
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(primary?PINK:PANEL);
@@ -461,7 +545,10 @@ public final class WatchActivity extends Activity implements SensorEventListener
         LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)button.getLayoutParams();
         params.setMargins(dp(2),dp(2),dp(2),dp(2));
         button.setLayoutParams(params);
-        button.setOnClickListener(v -> clicked.run());
+        button.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+            clicked.run();
+        });
         button.setFocusable(true);
         button.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View view, android.view.accessibility.AccessibilityNodeInfo info) {

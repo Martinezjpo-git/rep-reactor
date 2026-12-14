@@ -4,15 +4,18 @@ cd "$(dirname "$0")"
 
 sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
 : "${sdk:?Set ANDROID_SDK_ROOT to an Android SDK installation}"
+if [[ ${3:-} != release-inputs ]]; then
 : "${REACTOR_KEYSTORE:?Set REACTOR_KEYSTORE to your signing keystore}"
 : "${REACTOR_KEY_PASSWORD_FILE:?Set REACTOR_KEY_PASSWORD_FILE to the file containing its password}"
+fi
 tools=${ANDROID_BUILD_TOOLS:-"$sdk/build-tools/35.0.0"}
-platform=${ANDROID_PLATFORM_JAR:-"$sdk/platforms/android-35/android.jar"}
+platform=${ANDROID_PLATFORM_JAR:-"$sdk/platforms/android-36/android.jar"}
 compiler=${JAVA_HOME:+"$JAVA_HOME/bin/"}javac
 variant=${2:-phone}
+package_args=()
 case "$variant" in
-  phone) manifest=AndroidManifest.xml; app_sources=android; app_resources=res; minimum=26; assets=(-A web -A wear/notices) ;;
-  wear) manifest=wear/AndroidManifest.xml; app_sources=wear/src; app_resources=wear/res; minimum=30; assets=(-A wear/notices) ;;
+  phone|preview) manifest=AndroidManifest.xml; app_sources=android; app_resources=res; minimum=26; assets=(-A web -A wear/notices) ;;
+  wear|wear-preview) manifest=wear/AndroidManifest.xml; app_sources=wear/src; app_resources=wear/res; minimum=30; assets=(-A wear/notices) ;;
   *) printf 'Unknown variant: %s\n' "$variant" >&2; exit 2 ;;
 esac
 output=${1:-"$PWD/rep-reactor-$variant.apk"}
@@ -21,6 +24,15 @@ trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/java" "$build/dex" "$build/generated" "$build/deps"
 cache=${REACTOR_DEPS_DIR:-"${TMPDIR:-/tmp}/rep-reactor-wear-maven"}
 mkdir -p "$cache"
+
+if [ "$variant" = wear-preview ]; then
+    variant=wear
+    package_args=(--rename-manifest-package com.repreactor.preview)
+elif [ "$variant" = preview ]; then
+    sed 's/android:label="Rep Reactor"/android:label="Rep Reactor Preview"/' AndroidManifest.xml > "$build/AndroidManifest.xml"
+    manifest="$build/AndroidManifest.xml"
+    package_args=(--rename-manifest-package com.repreactor.preview)
+fi
 
 libraries=()
 compiled=()
@@ -55,7 +67,7 @@ while IFS='|' read -r group artifact version type; do
         package=$(sed -n 's/.* package="\([^"]*\)".*/\1/p' "$dir/AndroidManifest.xml")
         if [ -n "$package" ]; then packages+=("$package"); fi
     fi
-done < wear/dependencies.txt
+done < <(cat wear/dependencies.txt; if [ "$variant" != wear ]; then cat android/drive-dependencies.txt; fi)
 
 "$tools/aapt2" compile --dir "$app_resources" -o "$build/resources.zip"
 if [ "$variant" = wear ]; then
@@ -63,7 +75,7 @@ if [ "$variant" = wear ]; then
     compiled+=(-R "$build/drawable_reactor_icon.xml.flat")
 fi
 extra=$(IFS=:; printf '%s' "${packages[*]}")
-"$tools/aapt2" link -I "$platform" --manifest "$manifest" "${assets[@]}" --java "$build/generated" \
+"$tools/aapt2" link -I "$platform" "${package_args[@]}" --manifest "$manifest" "${assets[@]}" --java "$build/generated" \
     --extra-packages "$extra" --auto-add-overlay "${compiled[@]}" -R "$build/resources.zip" -o "$build/unsigned.apk"
 
 classpath=$(IFS=:; printf '%s' "${libraries[*]}")
@@ -75,6 +87,24 @@ mapfile -d '' classes < <(find "$build/java" -name '*.class' -print0)
 
 "$tools/zipalign" -p -f 4 "$build/unsigned.apk" "$build/aligned.apk"
 mkdir -p "$(dirname "$output")"
+if [[ ${3:-} == release-inputs ]]; then
+    : "${BUNDLETOOL:?Set BUNDLETOOL to bundletool-all-1.18.2.jar}"
+    [[ "$output" = /*.apk && ${#package_args[@]} == 0 ]] || exit 2
+    cp "$build/aligned.apk" "$output"
+    "$tools/aapt2" convert --output-format proto -o "$build/proto.zip" "$build/unsigned.apk"
+    mkdir -p "$build/base/manifest" "$build/base/dex"
+    (
+        cd "$build/base"
+        unzip -q ../proto.zip
+        mv AndroidManifest.xml manifest/
+        mv classes*.dex dex/
+        zip -qr ../base.zip .
+    )
+    java -jar "$BUNDLETOOL" build-bundle --modules="$build/base.zip" --output="$build/app.aab"
+    java -jar "$BUNDLETOOL" validate --bundle="$build/app.aab"
+    cp "$build/app.aab" "${output%.apk}.aab"
+    exit 0
+fi
 "$tools/apksigner" sign --ks "$REACTOR_KEYSTORE" \
     --ks-key-alias "${REACTOR_KEY_ALIAS:-rep-reactor}" \
     --ks-pass "file:$REACTOR_KEY_PASSWORD_FILE" --v4-signing-enabled false \

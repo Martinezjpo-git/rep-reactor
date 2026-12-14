@@ -28,8 +28,8 @@ function syncWatch(){
   window.NativeReactor.publishWear(JSON.stringify({
    session:workout?.id||'',started:workout?.started||0,rest:workout?.restEnd||0,
    workout:workout?sessionName(workout):'',current:watchPosition(workout),
-   reps,completedSets:workout?R.countSets(workout):0,volume:workout?R.volume(workout):0,mass:db.settings.bodyMass||null,
-   restSeconds:db.settings.rest,language,acks:Array.isArray(db.watchAcks)?db.watchAcks:[]
+   reps,completedSets:workout?R.countSets(workout):0,volume:workout?R.volume(workout):0,mass:weightsBetween("",R.todayKey()).at(-1)?.[1]??db.settings.bodyMass??null,
+   goalMinutes:db.settings.minutes,restSeconds:db.settings.rest,language,acks:Array.isArray(db.watchAcks)?db.watchAcks:[]
   }));
  },140);
 }
@@ -70,18 +70,29 @@ window.onWearData=(data)=>{
  let result='stale';
  let changed=null;
  let restEnd;
- if(draft?.id===data.session&&current?.entry===command.entry&&current.set===command.set){
+ if(draft?.id===data.session&&(!command.session||command.session===data.session)&&current?.entry===command.entry&&current.set===command.set){
   const selected=draft.entries.find(e=>e.id===current.entry);
   const set=selected.sets.find(s=>s.id===current.set);
-  if(Number.isInteger(command.reps)&&command.reps>=1&&command.reps<=3600&&!validateSet({...set,reps:command.reps},selected.exercise)){
-   changed={set,reps:set.reps,started:set.started,ended:set.ended};
+  const kg=usesLoad(selected.exercise)&&Number.isFinite(command.kg)?command.kg:set.kg;
+  if(Number.isInteger(command.reps)&&command.reps>=1&&command.reps<=2147483647&&!validateSet({...set,kg,reps:command.reps},selected.exercise)){
+   changed={set,oldKg:set.kg,reps:set.reps,started:set.started,ended:set.ended};
    restEnd=draft.restEnd;
+   set.kg=kg;
    set.reps=command.reps;
    set.done=true;
    const now=Date.now();
    const end=Number.isFinite(command.ended)&&command.ended>=draft.started&&command.ended<=now+5000?Math.min(now,command.ended):now;
    if(!set.started&&Number.isFinite(command.started)&&command.started>=draft.started&&command.started<=end)set.started=command.started;
+   const pulse=command.pulse;
+   if(set.started&&pulse&&[pulse.mean,pulse.peak,pulse.n,pulse.first,pulse.last].every(Number.isInteger)&&
+      pulse.mean>=40&&pulse.peak<=220&&pulse.peak>=pulse.mean&&pulse.n>=2&&pulse.first>=set.started-2000&&
+      pulse.last>pulse.first&&pulse.last<=end+2000&&pulse.n<=(end-set.started)/1000+3)
+    set.watchPulse={mean:pulse.mean,peak:pulse.peak,n:pulse.n,first:pulse.first,last:pulse.last};
    closeEffort(set,draft,end);
+   changed.next=selected.sets.slice(selected.sets.indexOf(set)+1).find(t=>t.warm===set.warm);
+   changed.kg=changed.next?.kg;
+   set.loggedAt=end;
+   carryForward(selected,set);
    result='logged';
   }else result='invalid';
  }
@@ -91,7 +102,10 @@ window.onWearData=(data)=>{
   if(telemetry)workout.watchSummary=before;
   if(changed){
    changed.set.reps=changed.reps;
+   changed.set.kg=changed.oldKg;delete changed.set.watchPulse;
    changed.set.done=false;
+   delete changed.set.loggedAt;
+   if(changed.next)changed.next.kg=changed.kg;
    changed.set.started=changed.started;
    changed.set.ended=changed.ended;
    draft.restEnd=restEnd;
@@ -114,17 +128,7 @@ function watchSummary(session){
 function watchSettings(){
  return '<div class="card stack"><h3>'+tr('Wear OS companion')+'</h3><p class="muted">'+
  tr('Install the companion on the paired watch, then start a workout on the phone. Body weight enables the calorie estimate.')+'</p>'+
- form('wear-settings',field(tr('Body weight for estimate (kg)'),number('mass',db.settings.bodyMass??'',25,400,.1)))+'</div>';
-}
-
-function saveWearSettings(formElement,data){
- const raw=data.get('mass');
- const mass=raw===''?null:Number(raw);
- if(mass!==null&&(!Number.isFinite(mass)||mass<25||mass>400))return;
- const previous=db.settings.bodyMass;
- db.settings.bodyMass=mass;
- if(!save()){db.settings.bodyMass=previous;return;}
- toast(tr('Preferences saved.'));
+ '</div>';
 }
 
 function chooseWatchExercise(id){
