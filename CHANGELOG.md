@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Signed final release APKs:** Published matched, identically signed `v1.7.0` APKs in `releases/v1.7.0/` (`rep-reactor-1.7.apk`, `rep-reactor-1.7-wear.apk`, and `rep-reactor-1.7-watch-installer.apk`) with `SHA256SUMS.txt`.
 
 ### Changed
-- Promoted `1.7.0` from preview (`com.repreactor.preview`, `"Rep Reactor Preview"`) to the final production package (`com.repreactor.app`, `"Rep Reactor"`, phone `versionCode` `604`, watch `versionCode` `605`).
+- Promoted `1.7.0` to the final published production release (`com.repreactor.app`, `"Rep Reactor"`, phone `versionCode` `604`, watch `versionCode` `605`) and removed preview/prerelease instructions from `README.md`.
 - Updated `targetSdkVersion` to `36` (Android 16) for phone and Wear OS runtimes.
 
 ### Fixed

@@ -8,16 +8,14 @@ Track strength sessions on Android and Wear OS, compare training with sleep and 
 
 This is the **final 1.7.0 release**. Back up your workout history as JSON before installing. The signed APKs in `releases/v1.7.0/` target Android 16 (API 36) and share the same `com.repreactor.app` signing identity across phone and Wear OS for pairing.
 
-| Goal | Files in the GitHub release | What to do |
+| Goal | Files in `releases/v1.7.0/` | What to do |
 | --- | --- | --- |
-| Try it on your phone | `rep-reactor-1.7-preview.apk` | Install alongside the original. Use synthetic data for early testing. |
-| Try the watch companion | `rep-reactor-1.7-installer.apk` | Install the helper on your phone and follow [watch pairing](#watch-installation-from-your-phone). The standalone `rep-reactor-1.7-watch.apk` is for the watch only. |
-| Update a personal installation | `Rep-Reactor-1.7-Signing.zip` | Extract the entire kit and use the original signing key. |
-| Prepare Play uploads | Same signing kit | Use the separate Play command and upload key below. |
-| Inspect or rebuild | `Rep-Reactor-1.7-Source.zip` and `watch-installer-source-1.7.zip` | Includes code, tests, notices and installer dependency source. Git history retains the original APKs. |
-| Explore the reports | `rep-reactor-example.xlsx` | Open the synthetic workbook with 11 sheets and 11 charts. |
+| Install on your phone | [`rep-reactor-1.7.apk`](releases/v1.7.0/rep-reactor-1.7.apk) | Final signed Android phone app (`com.repreactor.app`, v1.7.0). Back up your workout history as JSON before replacing an older install signed with a different key. |
+| Install the watch companion | [`rep-reactor-1.7-watch-installer.apk`](releases/v1.7.0/rep-reactor-1.7-watch-installer.apk) | Install the helper on your phone and follow [watch pairing](#watch-installation-from-your-phone). The standalone [`rep-reactor-1.7-wear.apk`](releases/v1.7.0/rep-reactor-1.7-wear.apk) is for direct watch sideloading only. |
+| Verify downloads | [`SHA256SUMS.txt`](releases/v1.7.0/SHA256SUMS.txt) | Compare file hashes and confirm the shared `com.repreactor.app` signing certificate across phone and watch APKs. |
+| Prepare Play uploads | `release/` signing scripts | Follow [Play checklist](release/PLAY.md) with a dedicated RSA upload key. |
 
-Check downloads against `SHA256SUMS` using `sha256sum`, `shasum -a 256` or PowerShell `Get-FileHash`. The historical archive contains earlier test builds and intermediate patches for reference. Avoid installing those over your current app.
+Check downloads against [`releases/v1.7.0/SHA256SUMS.txt`](releases/v1.7.0/SHA256SUMS.txt) using `sha256sum`, `shasum -a 256` or PowerShell `Get-FileHash`. The historical archive in `artifacts/original/` retains versions `1.0.1` and `1.5.0` for reference.
 
 <details>
 <summary>See a sample report with synthetic data</summary>
@@ -30,7 +28,7 @@ Check downloads against `SHA256SUMS` using `sha256sum`, `shasum -a 256` or Power
 
 Use JDK 17 or 21 and Android SDK Build Tools 35 or newer. Run the commands inside the extracted signing kit. The scripts in this repository also require the binary inputs from the kit. The signer runs offline. Keep keystores and passwords outside Git.
 
-- **Personal use** — Run `Sign-Windows.cmd` or `java Sign.java`. The tool checks the input hashes and compares your certificate's SHA-256 fingerprint with the archived 1.0.1 and 1.5.0 releases. Stop on a mismatch if you need an in-place update. It signs the phone and watch, embeds the signed watch in the helper and verifies all three APKs. Install the phone and helper APKs from the signed output. A previously installed preview helper may need removal first.
+- **Personal use** — Run `Sign-Windows.cmd` or `java Sign.java`. The tool checks the input hashes and compares your certificate's SHA-256 fingerprint with the archived 1.0.1 and 1.5.0 releases. Stop on a mismatch if you need an in-place update. It signs the phone and watch, embeds the signed watch in the helper and verifies all three APKs. Install the phone and helper APKs from the signed output. A previously installed helper signed with a different key may need removal first.
 - **Google Play** — Follow [key creation and enrolment](release/PLAY.md). Run `Play-Windows.cmd` or `java Sign.java play` with a dedicated RSA upload key. The tool signs both bundles with SHA256withRSA and produces a public upload certificate. Submit the signed phone (604) and Wear OS (605) bundles to their respective tracks under `com.repreactor.app`. Keep the helper off Play. Preserve the original app signing identity when enrolling if existing installs must update.
 - **Google OAuth** — Android OAuth uses a public SHA-1 certificate fingerprint for identification. For installed APKs use the matching `certificate.txt`. For Play installs use Play's app signing certificate. See [Drive setup](#google-drive-and-spreadsheets). The Gemini key stays separate.
 
@@ -56,11 +54,7 @@ bash wear/installer/build.sh "$PWD/dist/rep-reactor-wear.apk" "$PWD/dist/rep-rea
 
 Install the phone APK on Android and the watch APK on Wear OS 3 or later. The optional Watch Installer has its own Android package ID and installs on the phone. Tap **Save watch APK** to export the embedded file, then sideload it onto the watch with your Wear OS installer or wireless ADB.
 
-Serve `web/` over HTTP to preview the phone UI in a browser. Health Connect and watch sensors require separate on-device checks. See [AGENTS.md](AGENTS.md) for the repository map and regression checks, and [EXERCISE-CREDITS.md](EXERCISE-CREDITS.md) for image sources.
-
-## Phone preview
-
-Build a separate installation with `bash build.sh "$PWD/dist/rep-reactor-preview.apk" preview`. It uses `com.repreactor.preview`, has independent storage and permissions, and cannot pair with the production Wear OS package. Export a JSON backup from the original app and restore it in Preview to test with a copy of your history.
+Serve `web/` over HTTP to inspect the phone UI in a browser. Health Connect and watch sensors require separate on-device checks. See [AGENTS.md](AGENTS.md) for the repository map and regression checks, and [EXERCISE-CREDITS.md](EXERCISE-CREDITS.md) for image sources.
 
 ### Tracking
 
@@ -104,15 +98,15 @@ Go to **Settings → Gemini → Set up Gemini**. Enter a restricted Google Gemin
 
 ### Watch installation from your phone
 
-Build the paired preview with the same signing key for both runtimes.
+Use the matched final APKs from `releases/v1.7.0/` (all signed with the same certificate), or build your own paired release with the same signing key for both runtimes:
 
 ```sh
-bash build.sh "$PWD/dist/phone-preview.apk" preview
-bash build.sh "$PWD/dist/watch-preview.apk" wear-preview
-bash wear/installer/build.sh "$PWD/dist/watch-preview.apk" "$PWD/dist/installer.apk"
+bash build.sh "$PWD/dist/rep-reactor-1.7.apk"
+bash build.sh "$PWD/dist/rep-reactor-1.7-wear.apk" wear
+bash wear/installer/build.sh "$PWD/dist/rep-reactor-1.7-wear.apk" "$PWD/dist/rep-reactor-1.7-watch-installer.apk"
 ```
 
-Install the phone preview and installer on the phone. Keep your Galaxy Watch paired with the phone and connect both to the same trusted Wi-Fi network.
+Install `rep-reactor-1.7.apk` and `rep-reactor-1.7-watch-installer.apk` on the phone. Keep your Galaxy Watch paired with the phone and connect both to the same trusted Wi-Fi network.
 
 1. On the watch go to **Settings → About watch → Software information** and tap **Software version** repeatedly to enable developer options if needed. In **Developer options**, enable ADB debugging and wireless debugging. Confirm the network prompt.
 2. Open **Wireless debugging → Pair new device** on the watch. In the phone installer enter the watch's local IPv4 address, pairing port and six-digit code, then tap **Pair watch**. Keep the installer open.
@@ -126,7 +120,7 @@ The installer uses checksum-pinned dependencies listed in [dependencies.txt](wea
 
 ### First use
 
-1. If using the 1.6 preview, update it with the 1.7 preview. Both use the preview application ID and test certificate. For the original production app, keep it installed and transfer a JSON backup. The spreadsheet is for analysis and cannot restore a workout database.
+1. If upgrading from an older version signed with a different key (such as 1.5.0), export a JSON backup first, uninstall the previous app, install `rep-reactor-1.7.apk`, and restore your backup. The spreadsheet is for analysis and cannot restore a workout database.
 2. In Health Connect, let Samsung Health and Renpho write the record types you want to share. In **Recovery → Health Connect** allow Rep Reactor to read those types. For an initial backfill, choose **Allow history**, approve the Android permission and then **Import all history**. This requests records since the Unix epoch. Android availability, retention, granted permissions, rate limits and the source apps determine actual coverage. A standard foreground refresh requests the recent 29 days. An import can be partial. Retry later if Android reports unavailable types. Clear imported data before a fresh import to remove records deleted at their source.
 3. Tap the weight card on **Today** to log or correct a dated weight, waist, chest, hip or stress check-in. Stress runs from 1 (calm) to 5 (very high). A manual weight takes precedence over the latest imported reading on the same date. Renpho weight, fat percentage, lean mass, bone mass and body water appear only if shared through Health Connect. Renpho tape measurements and Samsung's proprietary stress score are not read.
 4. Open **Health reports** on Today or Progress. Switch between week, month and year. Use arrows for earlier periods. Body, Food, Activity and Recovery show recorded days and prior-period comparisons. The top weight curve follows recorded weigh-ins in sequence. Yearly charts use monthly points. Review macros and available meal names under Food. A logged day may be incomplete.
@@ -144,11 +138,11 @@ The morning notification works without AI. After setting up a Gemini key, you ca
 
 - **Save workbook** opens Android's document picker. Choose Drive if available or save locally and open the XLSX with Google Sheets.
 - **Sign in and create Google Sheet** uses Google Identity Services with the limited `drive.file` scope and imports the workbook to a new private spreadsheet in the selected account. It has no Gmail access. A Gemini API key does not authorise Drive. Google may alter charts during conversion. Keep the XLSX for the original chart definitions.
-- For direct authorisation, the app owner must enable the Drive API, configure the Google OAuth consent screen and register an Android OAuth client for the signed package and SHA-1. Add the account as a test user if the project is in testing. No client secret belongs in the APK. This preview uses `com.repreactor.preview` and SHA-1 `5E:53:32:57:02:E7:3A:5B:5E:F5:D2:F3:71:3F:5B:7B:D6:34:21:F3`. For other builds run `apksigner verify --print-certs` on the actual phone APK. The registration is external to this repository.
+- For direct authorisation, the app owner must enable the Drive API, configure the Google OAuth consent screen and register an Android OAuth client for the signed package and SHA-1. Add the account as a test user if the project is in testing. No client secret belongs in the APK. The published `1.7.0` release uses `com.repreactor.app` and SHA-1 `99:5B:27:D7:B4:85:C2:B0:85:3F:26:F4:FC:BF:EE:D2:FE:33:B7:6E`. For custom builds run `apksigner verify --print-certs` on the actual phone APK. The registration is external to this repository.
 
 ### Watch sets
 
-Use the matched 1.7 phone preview and 1.7 installer. Follow the wireless pairing instructions above. Start a workout on the phone. Keep Rep Reactor Watch open, permit heart rate, select the load on the watch in 2.5 kg increments if needed, and tap **Start set**. The watch estimates reps on supported motions. Correct them and tap **End set**. The watch sends the confirmed load and reps plus the mean, peak, count and time span of valid pulse samples for the set. These are associated with the set ID and can support calorie estimates even without a Samsung exercise session. No separate Samsung workout is required. The phone must receive and acknowledge each set. Untimed phone entries cannot recover missing watch readings.
+Use the matched `rep-reactor-1.7.apk` phone app and `rep-reactor-1.7-watch-installer.apk` installer. Follow the wireless pairing instructions above. Start a workout on the phone. Keep Rep Reactor Watch open, permit heart rate, select the load on the watch in 2.5 kg increments if needed, and tap **Start set**. The watch estimates reps on supported motions. Correct them and tap **End set**. The watch sends the confirmed load and reps plus the mean, peak, count and time span of valid pulse samples for the set. These are associated with the set ID and can support calorie estimates even without a Samsung exercise session. No separate Samsung workout is required. The phone must receive and acknowledge each set. Untimed phone entries cannot recover missing watch readings.
 
 ### Validation
 
