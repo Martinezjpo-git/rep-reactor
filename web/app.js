@@ -271,6 +271,7 @@ function today(){
  const last=[...db.sessions].sort((a,b)=>b.ended-a.ended)[0];
  return heading(now.toLocaleDateString(locale(),{weekday:'long',month:'long',day:'numeric'}),tr("Ready to lift?"))+
  '<div class="hero">'+heroArt+'<div class="hero-copy"><span class="over">'+hairline+'</span><h2>'+esc(heroName)+'</h2><p>'+esc(heroText)+'</p>'+heroButton+'</div></div>'+
+ bodyBatteryCard()+
  healthHub()+dailyDashboard()+section(tr("Training week"),button(tr("Calendar"),'calendar-date',null,'calendar','ghost'))+'<div class="week">'+week+'</div>'+
  section(tr("This week"),button(tr("Progress"),'nav','insights','chart','ghost'))+'<div class="metrics">'+metric('calendar',tr("Lifting sessions"),list.length)+metric('stack',tr("Working sets"),doneSets)+metric('dumbbell',tr("Total load"),fmt(kg)+' kg')+'</div>'+
  section(tr("Quick actions"))+'<div class="tight">'+(last?tile('bolt',tr("Last Reactor Report"),dayLabel(last.date)+' · '+fmt(R.volume(last))+' kg','report',last.id,'pink'):'')+tile('person',tr("Exercise library"),db.exercises.length+tr(" exercises · Add your own"),'nav','library')+tile('run',tr("Log cardio"),tr("Keep it alongside your lifting"),'cardio',null,'cyan')+'</div>';
@@ -292,6 +293,7 @@ function train(){
  button(tr('Calendar'),'calendar-date',null,'calendar','tonal')+'</div>'+
  (db.draft?'<div class="card violet between"><div><h3>'+tr('Workout in progress')+'</h3><small>'+esc(sessionLabel(db.draft))+'</small></div>'+
  button(tr('Resume'),'resume',null,'bolt','primary')+'</div>':'')+
+ aiCue('train')+
  section(tr('Your routines'),button(tr('Freestyle'),'start','Free','plus','ghost'))+
  '<div class="stack">'+(activeRoutines().map(card).join('')||empty('dumbbell',tr('No active routines'),tr('Create or restore a routine to add it to your plan.')))+'</div>'+
  (archived.length?'<details class="card"><summary>'+tr('Archived routines')+'</summary><div class="stack">'+archived.map(card).join('')+'</div></details>':'')+
@@ -592,7 +594,7 @@ function insights(){
  (repeats.length?"<small>"+tr("Review before adding load:")+" "+esc(repeats.join(', '))+'</small>':'')+
  (progressed.length?"<small>"+tr("New records:")+" "+esc(progressed.join(', '))+'</small>':'')+
  (complete&&low.length?"<small>"+tr("Below direct-set target:")+" "+esc(low.map(r=>tr(r)).join(', '))+'</small>':'')+'</div>'+
- healthHub()+weightChart(w.from,w.to)+monthlyReview()+section(tr("Muscle coverage"),button(tr("Targets"),'targets',null,'gear','ghost'))+bodyPanel(wdata,true,complete)+section(tr("Effort by region"))+effortPanel(wdata)+
+ aiCue('nutrition')+healthHub()+weightChart(w.from,w.to)+monthlyReview()+section(tr("Muscle coverage"),button(tr("Targets"),'targets',null,'gear','ghost'))+bodyPanel(wdata,true,complete)+section(tr("Effort by region"))+effortPanel(wdata)+
  section(tr("Weekly training volume"))+weeklyChart(ui.week)+section(tr("Lift trends"))+liftChart();
 }
 function weeklyChart(offset){
@@ -705,6 +707,7 @@ function recovery(){
  }).join('');
  return heading(tr("Cardio · Sleep · Energy"),tr("Recovery"),tr("See cardio, energy and available health data alongside your lifting."))+
  '<div class="row recovery-tools">'+button(tr("Log cardio"),'cardio',null,'run','primary')+button('Health Connect','health',null,'heart','tonal')+'</div>'+
+ aiCue('recovery')+
  section(tr("Last 7 days"),button(bilingual('Daily report','Relatório diário'),'daily',null,'activity','ghost'))+'<div class="metrics">'+metric('run',tr("Manual cardio"),minutes+' min')+metric('dumbbell',tr("Lifting sessions"),l.length)+metric('moon',tr("Days with sleep"),sleepPts.filter(p=>p.value!==null).length)+'</div>'+
  (c.length?section(tr("Manual cardio minutes"))+'<div class="card">'+graph(cardioPts,tr('minutes'),'var(--graph-purple)')+'</div>':'')+
  recoveryOverview(last,l,c,h,stepPts)+section(tr("Energy before lifting"))+'<div class="card">'+graph(energyPts,tr("energy / 5"),'var(--graph-pink)',0,5)+'</div>'+
@@ -785,7 +788,7 @@ function settings(){
  button(tr("Export backup"),'backup',null,'download','tonal full')+button(tr("Export sets as CSV"),'csv',null,'download','tonal full')+button(tr("Restore backup"),'restore',null,'history','ghost full')+'</div>'+
  (window.NativeReactor?.privacy?tile('spark',bilingual('Privacy and health data','Privacidade e dados de saúde'),bilingual('Permissions, sharing and deletion','Permissões, compartilhamento e exclusão'),'privacy',null):'')+
  tile('photo',tr('Image credits'),tr('Credits for resized demonstration photos and their licenses.'),'image-credits',null)+
- '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 1.7.1 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 1.7.1 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
+ '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 1.8.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 1.8.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
 }
 function targetsDialog(){
  modal(tr("Weekly muscle targets"),form('targets',"<p class=\"muted\">"+tr("Targets use direct working sets. Set a region to zero to skip its weekly target.")+"</p><div class=\"form-grid\">"+R.REGIONS.map((r,i)=>field(tr(r),number('target-'+i,db.settings.targets[r],0,100,1,true))).join('')+'</div>'));

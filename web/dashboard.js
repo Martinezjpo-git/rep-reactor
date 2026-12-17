@@ -186,17 +186,168 @@ function coachingDataset(){
  const series=days.slice(0,14).map(day=>Object.fromEntries(Object.entries(day).filter(([,v])=>v!=null)));
  const hourly=db.health.filter(h=>h.date===R.todayKey()&&['hour','pulseHour'].includes(h.type));
  const byHour=type=>preferred(hourly.filter(h=>h.type===type)).map(h=>[new Date(h.time).getHours(),rounded(h.value)]);
+ const live=localBodyBattery(days);
  return {
-  context:{today:R.todayKey(),partialDay:true,age:db.settings.age,
+  context:{today:R.todayKey(),localHour:new Date().getHours(),partialDay:true,age:db.settings.age,
+   localBatteryEstimate:live.score,
    heightCm:db.settings.height||rounded(db.health.find(h=>h.type==='height')?.value),
    weightKg:availableWeight??db.settings.bodyMass,datedWeightsKg:dateWeights,
-   energyNow:db.draft?.before,plannedMuscles:[...new Set((planned?.slots||[]).filter(slot=>slot.kind==='work').map(slot=>ex(slot.exercise)?.primary))]},
-  definitions:'Most recent 14 days. Missing values unknown. active = active kcal, nutrition = food kcal, water L, protein g, oxygen and fat %, hrv RMSSD ms, vo2 ml/kg/min, activeHours = hours with 250+ steps. Load includes warmups. Paired loads per side. Assisted kg = assistance. Interval pulse includes up to 90s before untimed logging. Session summaries may overlap daily totals or manual logs.',
+   energyNow:db.draft?.before,plannedRoutine:planned?routineLabel(planned):'Rest day',
+   plannedMuscles:[...new Set((planned?.slots||[]).filter(slot=>slot.kind==='work').map(slot=>ex(slot.exercise)?.primary))]},
+  definitions:'Most recent 14 days. Missing values unknown. localBatteryEstimate is a heuristic 0-100 baseline. active = active kcal, nutrition = food kcal, water L, protein g, oxygen and fat %, hrv RMSSD ms, vo2 ml/kg/min, activeHours = hours with 250+ steps. Load includes warmups. Paired loads per side. Assisted kg = assistance. Interval pulse includes up to 90s before untimed logging. Session summaries may overlap daily totals or manual logs.',
   days:series,todayByLocalHour:{steps:byHour('hour'),meanBpm:byHour('pulseHour')},
   importedSessions:separatedActivities(db.health.filter(recent)).slice(0,60).map(cardioSummary),
   manualCardio:db.cardio.filter(recent).slice(-30).map(cardioSummary),
   strength:history.slice(0,14).map(liftSummary)
  };
+}
+
+function parseCoachReply(raw){
+ if(!raw||typeof raw!=='string')return null;
+ if(raw.startsWith('Gemini HTTP')||raw.startsWith('Could not')||raw.startsWith('Falha'))return null;
+ let s=raw.trim();
+ if(s.startsWith('```'))s=s.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+ const start=s.indexOf('{'),end=s.lastIndexOf('}');
+ if(start>=0&&end>start){
+  try{
+   const o=JSON.parse(s.slice(start,end+1));
+   if(o&&(Number.isFinite(Number(o.battery))||o.headline||Array.isArray(o.today))){
+    return {
+     battery:Number.isFinite(Number(o.battery))?clamp(Math.round(Number(o.battery)),5,100):null,
+     status:typeof o.status==='string'?o.status.slice(0,24):'',
+     trend:['charging','steady','draining'].includes(o.trend)?o.trend:'steady',
+     headline:typeof o.headline==='string'?o.headline:'',
+     today:Array.isArray(o.today)?o.today.filter(x=>typeof x==='string'&&x.trim()).slice(0,3):[],
+     train:typeof o.train==='string'?o.train:'',
+     recovery:typeof o.recovery==='string'?o.recovery:'',
+     nutrition:typeof o.nutrition==='string'?o.nutrition:'',
+     habit:typeof o.habit==='string'?o.habit:''
+    };
+   }
+  }catch{}
+ }
+ return {plain:s};
+}
+
+function liveDrainScore(today){
+ const hour=new Date().getHours()+new Date().getMinutes()/60;
+ const awake=Math.max(0,hour-6.5);
+ const sets=(today.workingSets||0)+(db.draft?R.countSets(db.draft):0);
+ const steps=today.steps||0;
+ const active=today.active||0;
+ return Math.min(48,awake*1.35 + (steps/1000)*1.3 + sets*0.85 + (active/150));
+}
+
+function localBodyBattery(days){
+ const t=days[0]||{};
+ const base=key=>{
+  const vals=days.slice(1,15).map(d=>d[key]).filter(Number.isFinite);
+  return vals.length>=3?average(vals):undefined;
+ };
+ let charge=74;
+ const refSleep=base('sleepHours')??7.5;
+ if(Number.isFinite(t.sleepHours))charge+=clamp((t.sleepHours-refSleep)*10,-26,18);
+ if(Number.isFinite(t.sleepEfficiencyPct))charge+=clamp((t.sleepEfficiencyPct-85)*0.45,-10,8);
+ const refHr=base('restingBpm');
+ if(Number.isFinite(t.restingBpm)&&Number.isFinite(refHr))charge+=clamp((refHr-t.restingBpm)*1.8,-14,10);
+ const refHrv=base('hrv');
+ if(Number.isFinite(t.hrv)&&Number.isFinite(refHrv)&&refHrv>0)charge+=clamp(((t.hrv-refHrv)/refHrv)*30,-12,12);
+ if(Number.isFinite(t.stress))charge-=(t.stress-2)*4.5;
+ if(Number.isFinite(db.draft?.before))charge+=(db.draft.before-3)*5;
+ const drain=liveDrainScore(t);
+ const score=clamp(Math.round(charge-drain),5,100);
+ const status=score>=75?bilingual('Charged','Carregado'):score>=50?bilingual('Steady','Estável'):score>=30?bilingual('Paced','Moderado'):bilingual('Low','Baixa');
+ const trend=drain>18?'draining':score>=75?'charging':'steady';
+ return {score,drain,status,trend};
+}
+
+function activeCoach(days=recentDays()){
+ const todayKey=R.todayKey();
+ let saved=db.coach?.date===todayKey?db.coach:null;
+ const morning=morningStatus();
+ if(morning.reply&&morning.date===todayKey){
+  const mTime=Number(morning.replyTime)||Date.now();
+  if(!saved||mTime>(saved.time||0)){
+   const parsed=parseCoachReply(morning.reply);
+   if(parsed){
+    const live=localBodyBattery(days);
+    saved={...parsed,date:todayKey,time:mTime,drainAtFetch:live.drain,raw:morning.reply};
+    db.coach=saved;
+    save();
+   }
+  }
+ }
+ return saved;
+}
+
+function batteryState(days=recentDays()){
+ const live=localBodyBattery(days);
+ const ai=activeCoach(days);
+ if(ai&&Number.isFinite(ai.battery)){
+  const delta=Math.max(0,live.drain-(ai.drainAtFetch??live.drain));
+  const score=clamp(Math.round(ai.battery-delta),5,100);
+  const status=score>=75?(ai.status||bilingual('Charged','Carregado')):score>=50?(ai.status||bilingual('Steady','Estável')):score>=30?bilingual('Paced','Moderado'):bilingual('Low','Baixa');
+  return {score,status,trend:delta>4?'draining':(ai.trend||live.trend),ai,isAi:true,liveDelta:Math.round(delta)};
+ }
+ return {score:live.score,status:live.status,trend:live.trend,ai,isAi:false,liveDelta:0};
+}
+
+function batteryColor(score){
+ return score>=70?'var(--green)':score>=45?'var(--cyan)':score>=25?'var(--orange)':'var(--danger)';
+}
+
+function bodyBatteryCard(){
+ const days=recentDays(),st=batteryState(days),c=batteryColor(st.score);
+ const r=34,circ=2*Math.PI*r,offset=circ*(1-st.score/100);
+ const model=window.NativeReactor?.coachModel?.();
+ const trendIcon=st.trend==='charging'?'↗':st.trend==='draining'?'↘':'→';
+ const ai=st.ai;
+ const headline=ai?.headline||(ai?.plain?ai.plain.split(/(?<=[.!?])\s+/)[0]:personalNotes(days)[0]);
+ const bullets=ai?.today?.length?ai.today:personalNotes(days).slice(0,3);
+ const meta=st.isAi
+  ?(bilingual('AI · ','IA · ')+timeLabel(ai.time)+(st.liveDelta>0?bilingual(' · live -'+st.liveDelta,' · ao vivo -'+st.liveDelta):bilingual(' · live',' · ao vivo')))
+  :bilingual('Live estimate · tap AI to supercharge','Estimativa ao vivo · toque em IA para turbinar');
+ const actionBtn=coachBusy
+  ?'<button type="button" class="btn tonal" disabled>'+icon('spark')+' '+bilingual('Updating…','Atualizando…')+'</button>'
+  :(model
+   ?button(st.isAi?bilingual('Refresh AI','Atualizar IA'):bilingual('Supercharge with AI','Turbinar com IA'),'coach-refresh',null,'spark','tonal')
+   :button(bilingual('Set up Gemini','Configurar Gemini'),'coach-settings',null,'spark','tonal'));
+ return '<section class="card battery-card stack" aria-label="'+bilingual('AI Body Battery','Bateria Corporal IA')+'">'+
+  '<div class="battery-head">'+
+   '<div class="battery-ring" style="--ring:'+c+'">'+
+    '<svg viewBox="0 0 84 84" aria-hidden="true">'+
+     '<circle class="ring-track" cx="42" cy="42" r="'+r+'"/>'+
+     '<circle class="ring-fill" cx="42" cy="42" r="'+r+'" stroke-dasharray="'+circ.toFixed(1)+'" stroke-dashoffset="'+offset.toFixed(1)+'"/>'+
+    '</svg>'+
+    '<div class="ring-val"><strong class="mono">'+st.score+'</strong><span>%</span></div>'+
+   '</div>'+
+   '<div class="battery-copy grow">'+
+    '<div class="row"><span class="over">'+icon('spark')+' '+bilingual('Body Battery','Bateria Corporal')+'</span>'+
+     '<span class="tag '+(st.score>=70?'good':st.score>=45?'cyan':'pink')+'">'+esc(st.status)+' '+trendIcon+'</span></div>'+
+    '<p class="battery-headline">'+esc(headline)+'</p>'+
+    '<small>'+esc(meta)+'</small>'+
+   '</div>'+
+  '</div>'+
+  (bullets.length?'<ul class="battery-points">'+bullets.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul>':'')+
+  (ai?.habit?'<div class="battery-habit"><small>'+icon('bolt')+' '+esc(ai.habit)+'</small></div>':'')+
+  '<div class="between">'+actionBtn+button(bilingual('Details','Detalhes'),'coach',null,'gear','ghost')+'</div>'+
+ '</section>';
+}
+
+function aiCue(slot){
+ const st=batteryState();
+ const text=st.ai?.[slot];
+ if(!text)return '';
+ const titles={
+  train:bilingual('AI training cue','Dica de treino IA'),
+  recovery:bilingual('AI recovery insight','Análise de recuperação IA'),
+  nutrition:bilingual('AI fuel & habit','Combustível e hábito IA')
+ };
+ const tone=slot==='recovery'?'cyan':slot==='nutrition'?'pink':'';
+ return '<div class="card tight ai-cue '+tone+'"><div class="between"><span class="over">'+icon('spark')+' '+titles[slot]+'</span>'+
+  '<span class="tag '+(st.score>=70?'good':st.score>=45?'cyan':'pink')+'">⚡ '+st.score+'%</span></div>'+
+  '<p>'+esc(text)+'</p>'+
+  (slot==='nutrition'&&st.ai?.habit?'<small>'+esc(st.ai.habit)+'</small>':'')+'</div>';
 }
 
 let coachAnswer='',coachBusy=false;
@@ -205,10 +356,12 @@ function coachDialog(){
  const dataset=reviewRequest||coachingDataset();
  let summary=JSON.stringify(dataset,null,1);
  if(summary.length>100000)summary=JSON.stringify(dataset);
+ const ai=reviewRequest?null:activeCoach();
+ const displayAnswer=reviewRequest?coachAnswer:(coachAnswer&&!parseCoachReply(coachAnswer)?coachAnswer:ai?(ai.headline+'\n\n'+(ai.today||[]).map(x=>'• '+x).join('\n')+(ai.train?'\n\nTrain: '+ai.train:'')+(ai.recovery?'\nRecovery: '+ai.recovery:'')+(ai.nutrition?'\nFuel: '+ai.nutrition:'')):coachAnswer);
  modal(bilingual('Gemini coach','Treinador Gemini'),'<div class="stack"><p>'+bilingual(
   'Review the selected summary, including exercise names. Notes, API key and raw pulse samples are excluded. Only send information you are comfortable sharing with Google.',
   'Revise o resumo selecionado, incluindo nomes de exercícios. O resumo exclui notas, chave e amostras brutas. Envie somente o que quiser compartilhar com o Google.')+'</p>'+
- (coachAnswer?'<div class="card tight"><strong>'+bilingual('Last response · AI can make mistakes','Última resposta · A IA pode errar')+'</strong><p class="coach-text">'+esc(coachAnswer)+'</p></div>':'')+
+ (displayAnswer?'<div class="card tight"><strong>'+bilingual('Last response · AI can make mistakes','Última resposta · A IA pode errar')+'</strong><p class="coach-text">'+esc(displayAnswer)+'</p></div>':'')+
  '<details class="card"><summary>'+bilingual('Review exact data','Revisar dados exatos')+'</summary><pre id="coach-data" class="coach-text">'+esc(summary)+'</pre></details>'+
  (coachBusy?'<p>'+bilingual('Waiting for Gemini…','Aguardando o Gemini…')+'</p>':
  (model?'<small>'+esc(model)+'</small>'+button(bilingual('Review and send','Revisar e enviar'),'coach-send',null,'spark','primary full'):'')+
@@ -216,15 +369,28 @@ function coachDialog(){
 }
 window.onCoach=answer=>{
  if(answer===null)pendingReview=reviewRequest?.reviewPeriod;
- if(answer&&pendingReview&&!answer.startsWith('Gemini HTTP')&&!answer.startsWith('Could not')&&!answer.startsWith('Falha')){
+ const ok=answer&&!answer.startsWith('Gemini HTTP')&&!answer.startsWith('Could not')&&!answer.startsWith('Falha');
+ if(ok&&pendingReview){
   (db.reviews??={})[pendingReview]={answer,time:Date.now()};save();
   if(ui.page==='reviews')render();
+ }else if(ok&&!pendingReview){
+  const parsed=parseCoachReply(answer);
+  if(parsed){
+   const live=localBodyBattery(recentDays());
+   db.coach={...parsed,date:R.todayKey(),time:Date.now(),drainAtFetch:live.drain,raw:answer};
+   save();
+   updateWidget();
+  }
  }
  if(answer!==null)pendingReview=null;
  coachBusy=answer===null;
  coachAnswer=answer||'';
  if($('dialog').open&&$('coach-data'))coachDialog();
- else if(answer)toast(bilingual('Gemini response available on Today.','Resposta do Gemini disponível em Hoje.'));
+ else{
+  if(ui.page==='today'||ui.page==='train'||ui.page==='recovery'||ui.page==='insights')render();
+  if(answer&&!ok)toast(answer);
+  else if(ok)toast(bilingual('AI Body Battery updated.','Bateria Corporal IA atualizada.'));
+ }
 };
 window.openDashboard=()=>{if(!ui.editSession){close();screen('today');}};
 const dashboardActions={
@@ -232,6 +398,16 @@ const dashboardActions={
  'daily-older'(){dailyReport(ui.dailyOffset+1);},
  'daily-newer'(){dailyReport(ui.dailyOffset-1);},
  coach(){if(reviewRequest&&!coachBusy){reviewRequest=null;coachAnswer='';}coachDialog();},
+ 'coach-refresh'(){
+  if(coachBusy)return;
+  if(!window.NativeReactor?.coachModel?.()){dashboardActions['coach-settings']();return;}
+  reviewRequest=null;
+  const dataset=coachingDataset();
+  let summary=JSON.stringify(dataset);
+  if(summary.length>100000){toast(bilingual('Summary too large.','Resumo muito grande.'));return;}
+  if(window.NativeReactor?.askCoachDirect)NativeReactor.askCoachDirect(summary);
+  else window.NativeReactor?.askCoach?.(summary);
+ },
  'coach-settings'(){
   if(window.NativeReactor?.coachSettings)NativeReactor.coachSettings();
   else toast(bilingual('Set up Gemini in the Android app.','Configure o Gemini no app Android.'));
@@ -252,8 +428,9 @@ function updateWidget(){
   const date=R.todayKey(),today=db.sessions.filter(s=>s.date===date);
   const stats=dailyStats(date,db.health.filter(h=>h.date===date),today);
   const live=db.draft;
-  const snapshot={date,live:!!live,
-   vitals:[tr('Sleep')+' '+displayStat(stats.sleepHours,'h'),displayStat(stats.steps)+' '+tr('steps'),displayStat(stats.restingBpm,'bpm')].join('  ·  '),
+  const st=batteryState();
+  const snapshot={date,live:!!live,battery:st.score,
+   vitals:['⚡ '+st.score+'%',tr('Sleep')+' '+displayStat(stats.sleepHours,'h'),displayStat(stats.steps)+' '+tr('steps'),displayStat(stats.restingBpm,'bpm')].join('  ·  '),
    load:(live?R.countSets(live):stats.workingSets)+' '+tr('Working sets')+'  ·  '+fmt(live?R.volume(live):stats.loadKg)+' kg'};
   for(let i=0;i<7;i++){
    const plan=R.nextRoutine(db,R.shiftDate(new Date(),i));

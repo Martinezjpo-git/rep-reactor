@@ -99,9 +99,8 @@ function reviewDataset(r){
 }
 function healthHub(){
  const last=weightsBetween('',R.todayKey()).at(-1);
- const morning=morningStatus();
  const stats=dailyStats(R.todayKey(),db.health.filter(h=>h.date===R.todayKey()),[]);
- return (morning.reply&&morning.date===R.todayKey()?'<details class="card morning-note"><summary>'+icon('spark')+' '+bilingual('Your morning review','Seu resumo da manhã')+'</summary><p class="coach-text">'+esc(morning.reply)+'</p></details>':'')+'<div class="hub"><button type="button" data-act="measure">'+icon('person')+'<span>'+reportName('weight')+'</span><strong>'+displayStat(last?.[1],'kg')+'</strong><small>'+(last?dayLabel(last[0]):bilingual('Add weight','Registrar peso'))+'</small></button>'+
+ return '<div class="hub"><button type="button" data-act="measure">'+icon('person')+'<span>'+reportName('weight')+'</span><strong>'+displayStat(last?.[1],'kg')+'</strong><small>'+(last?dayLabel(last[0]):bilingual('Add weight','Registrar peso'))+'</small></button>'+
  '<button type="button" data-act="daily">'+icon('activity')+'<span>'+bilingual('Food today','Alimentação')+'</span><strong>'+displayStat(stats.nutrition,'kcal')+'</strong><small>'+displayStat(stats.protein,'g')+' '+reportName('protein')+'</small></button></div>'+
  '<div class="row">'+button(bilingual('Health reports','Relatórios'),'open-reviews',null,'chart','tonal')+button(bilingual('Morning','Manhã'),'morning',null,'moon','ghost')+'</div>';
 }
@@ -182,9 +181,8 @@ function morningDialog(){
   box('refresh',bilingual('Refresh health data about every 3 hours','Atualizar a saúde a cada 3 horas'),p.refresh)+
   (!healthState.background?button(bilingual('Allow background reads','Permitir leitura em segundo plano'),'allow-background',null,'heart','tonal'):'')+
   '<small>'+bilingual('Android can delay jobs. Without background access, open the app to refresh.','O Android pode atrasar tarefas. Sem acesso em segundo plano, abra o app para atualizar.')+'</small>'+
-  (window.NativeReactor?.coachModel?.()?box('ai',bilingual('Automatically send a daily summary to Google Gemini','Enviar resumo diário automaticamente ao Google Gemini'),p.ai)+
-  '<small>'+bilingual('This allows recurring requests without a prompt. Shares recent weight, sleep, pulse, HRV, steps, food and active calories, lifting totals, energy and stress ratings. Google terms and charges apply. Disable here at any time.','Permite envios recorrentes sem confirmação. Compartilha peso, sono, pulso, VFC, passos, calorias, totais de treino, energia e estresse. Valem os termos e tarifas do Google. Desative aqui quando quiser.')+'</small>':'')+
-  (p.reply?'<p class="card coach-text">'+esc(p.date+' · '+p.reply)+'</p>':'')));
+  (window.NativeReactor?.coachModel?.()?box('ai',bilingual('Automatically update AI Body Battery & daily review','Atualizar Bateria Corporal IA e resumo diário automaticamente'),p.ai)+
+  '<small>'+bilingual('Allows recurring Gemini requests without a prompt (morning + daytime every ~3 hours when 3-hour refresh is enabled). Shares recent weight, sleep, pulse, HRV, steps, food and active calories, lifting totals, energy and stress ratings. Google terms and charges apply. Disable here at any time.','Permite envios recorrentes ao Gemini sem confirmação (manhã + dia a cada ~3 h quando a atualização de 3 h estiver ativa). Compartilha peso, sono, pulso, VFC, passos, calorias, totais de treino, energia e estresse. Valem os termos e tarifas do Google. Desative aqui quando quiser.')+'</small>':'')));
 }
 window.receiveMorning=()=>{
  if(healthRequest)return;

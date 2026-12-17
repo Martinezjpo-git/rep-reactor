@@ -3,6 +3,7 @@
 !/artifacts/original/rep-reactor-android-1.5.0-original.apk
 !/releases/v1.7.0/*.apk
 !/releases/v1.7.1/*.apk
+!/releases/v1.8.0/*.apk
 *.idsig
 *.p12
 *.jks

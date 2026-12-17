@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-17
+
+### Added
+- **AI-Supercharged Body Battery (`Today` tab):** Circular radial Body Battery gauge (0–100) combining a live local readiness/drain model with Gemini AI calibration, trend indicator (`charging` / `steady` / `draining`), a punchy one-line headline, 3 concise actionable bullet points, a habit prompt, and one-tap **Refresh AI** right on Today.
+- **Live daytime updates:** The Body Battery adjusts continuously throughout the day as steps, active calories, and workout sets accumulate, and automatically refreshes via Gemini every ~3 hours during daytime hours (`MorningJob`) when both 3-hour refresh and Gemini are enabled.
+- **Sprinkled AI insights across the app:** Targeted, concise AI cues now appear in **Train** (lifting/rest cue), **Recovery** (sleep/HR/HRV recovery insight), **Progress** (fuel & habit cue), and the Android home screen **DailyWidget** (`⚡ XX%`).
+
+### Changed
+- Upgraded `GeminiCoach.java` to return structured JSON for daily coaching (with plain-text fallback), updated the default model to `gemini-3.5-flash-lite`, increased read timeout to 75 s, and persisted today's structured AI snapshot in `db.coach`.
+- Bumped Android phone app to `1.8.0` (`versionCode` `607`), signed with the same `com.repreactor.app` certificate for in-place upgrades and seamless Wear OS pairing.
+
 ## [1.7.1] - 2026-12-17
 
 ### Fixed

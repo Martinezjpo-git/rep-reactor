@@ -68,20 +68,40 @@ public final class MorningJob extends JobService {
                 summary=summarise(items);
                 updateWidget(summary.optJSONObject(today),today,pt);
             }
-            if(daily){
+            int hour=LocalTime.now().getHour();
+            long nowMs=System.currentTimeMillis();
+            long lastAi=store.getLong("replyTime",0);
+            boolean daytimeAi=!daily&&store.getBoolean("ai",false)&&store.getBoolean("refresh",false)&&hour>=6&&hour<=22&&(nowMs-lastAi)>=2*3600000L;
+            if(daily||daytimeAi){
                 String reply="";
-                if(store.getBoolean("ai",false)&&!today.equals(store.getString("sent",""))&&current(job,gen)){
+                boolean shouldCall=store.getBoolean("ai",false)&&(daytimeAi||!today.equals(store.getString("sent","")))&&current(job,gen);
+                if(shouldCall){
                     JSONObject context=new JSONObject(store.getString("context","{}"));
                     if(summary.length()>0||context.length()>0){
-                        context.put("today",today).put("recentHealth",summary);
-                        store.edit().putString("sent",today).apply();
+                        context.put("today",today).put("localHour",hour).put("recentHealth",summary);
+                        if(daily)store.edit().putString("sent",today).apply();
                         try{reply=GeminiCoach.scheduled(this,context.toString(),pt);}
-                        catch(Exception ignored){reply=pt?"Gemini indisponível.":"Gemini unavailable.";}
+                        catch(Exception ignored){reply="";}
                     }
                 }
                 if(!current(job,gen))return;
-                store.edit().putString("date",today).putString("reply",reply).apply();
-                notifyReady(pt);
+                if(!reply.isEmpty()&&!reply.startsWith("Gemini HTTP")){
+                    store.edit().putString("date",today).putString("reply",reply).putLong("replyTime",nowMs).apply();
+                    try{
+                        JSONObject parsed=new JSONObject(reply);
+                        if(parsed.has("battery")){
+                            JSONObject snap=new JSONObject(getSharedPreferences("widget",0).getString("snapshot","{}"));
+                            snap.put("date",today).put("battery",parsed.optInt("battery",-1));
+                            String vitals=snap.optString("vitals","");
+                            String badge="⚡ "+parsed.optInt("battery")+"%";
+                            if(!vitals.startsWith("⚡ "))snap.put("vitals",vitals.isEmpty()?badge:badge+"  ·  "+vitals);
+                            DailyWidget.publish(this,snap.toString());
+                        }
+                    }catch(Exception ignored){}
+                }else if(daily){
+                    store.edit().putString("date",today).apply();
+                }
+                if(daily)notifyReady(pt);
             }
         }catch(Exception ignored){
             if(daily&&current(job,gen))notifyReady(pt);

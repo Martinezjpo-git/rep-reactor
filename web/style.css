@@ -188,3 +188,32 @@ pre.coach-text{max-height:40dvh;overflow:auto;font-size:12px}
 .mass-curve{display:block;width:100%;color:var(--cyan);max-height:80px}
 .morning-note{margin:12px 0;border-color:var(--purple)}
 .morning-note summary{color:var(--cyan)}
+
+/* AI Body Battery & sprinkled coaching cues */
+.battery-card{margin-top:14px;border-color:#53326b;background:linear-gradient(135deg,#241536,#181123 68%,#151b29);box-shadow:0 10px 30px #0a06124d}
+.battery-head{display:flex;gap:14px;align-items:center}
+.battery-ring{position:relative;width:82px;height:82px;flex:none;display:grid;place-items:center}
+.battery-ring svg{width:82px;height:82px;transform:rotate(-90deg)}
+.ring-track{fill:none;stroke:var(--line);stroke-width:7}
+.ring-fill{fill:none;stroke:var(--ring,var(--cyan));stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .45s ease}
+.ring-val{position:absolute;display:flex;align-items:baseline;gap:1px}
+.ring-val strong{font:700 25px/1 var(--head);letter-spacing:-.05em;color:var(--ring,var(--text))}
+.ring-val span{font:700 11px var(--head);color:var(--muted)}
+.battery-copy{display:grid;gap:5px}
+.battery-copy .over{display:inline-flex;align-items:center;gap:4px}
+.battery-copy .over .icon{width:13px;height:13px}
+.battery-headline{font-size:14px;font-weight:700;line-height:1.35;color:var(--text)}
+.battery-points{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.battery-points li{position:relative;padding-left:14px;font-size:13px;line-height:1.45;color:var(--muted)}
+.battery-points li::before{content:'';position:absolute;left:0;top:7px;width:6px;height:6px;border-radius:50%;background:var(--pink)}
+.battery-habit{padding:8px 10px;border-radius:12px;background:#ffffff08;border:1px solid var(--line)}
+.battery-habit .icon{width:14px;height:14px;color:var(--cyan)}
+.ai-cue{margin:12px 0;border-left:3px solid var(--purple);background:linear-gradient(125deg,#251738,#181122)}
+.ai-cue.cyan{border-left-color:var(--cyan)}
+.ai-cue.pink{border-left-color:var(--pink)}
+.ai-cue .over{display:inline-flex;align-items:center;gap:4px}
+.ai-cue .over .icon{width:13px;height:13px}
+.ai-cue p{font-size:13px;line-height:1.45}
+[data-theme="light"] .battery-card{border-color:#d8b7e8;background:linear-gradient(135deg,#f8ecfc,#fff 68%,#eef9fb);box-shadow:0 10px 26px #4c1e6612}
+[data-theme="light"] .battery-habit{background:#f4eaf8}
+[data-theme="light"] .ai-cue{background:linear-gradient(125deg,#f7ecfb,#fff)}

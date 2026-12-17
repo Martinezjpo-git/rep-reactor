@@ -190,6 +190,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String coachModel(){return coach.model();}
         @JavascriptInterface public void coachSettings(){runOnUiThread(coach::settings);}
         @JavascriptInterface public void askCoach(String data){runOnUiThread(()->coach.confirm(data));}
+        @JavascriptInterface public void askCoachDirect(String data){runOnUiThread(()->coach.direct(data));}
         @JavascriptInterface public void widget(String data){DailyWidget.publish(MainActivity.this,data);}
 
         @JavascriptInterface public void alerts(String payload) {
@@ -271,7 +272,8 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String morningStatus(){
             var p=MorningJob.prefs(MainActivity.this);
             try{return new JSONObject().put("time",p.getString("time","")).put("refresh",p.getBoolean("refresh",false))
-                .put("ai",p.getBoolean("ai",false)).put("reply",p.getString("reply","")).put("date",p.getString("date","")).toString();}
+                .put("ai",p.getBoolean("ai",false)).put("reply",p.getString("reply","")).put("date",p.getString("date",""))
+                .put("replyTime",p.getLong("replyTime",0)).toString();}
             catch(Exception e){return "{}";}
         }
         @JavascriptInterface public void scheduleMorning(String time,boolean refresh,boolean ai){
