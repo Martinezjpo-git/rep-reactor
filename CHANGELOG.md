@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to Rep Reactor are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.7.0] - 2026-12-17
+
+### Added
+- **Health reports & trends:** Weekly, monthly, and yearly summaries across Body, Food, Activity, and Recovery with prior-period comparisons, manual body measurements (weight, waist, chest, hip), and stress check-ins (1–5).
+- **Expanded Health Connect imports:** Historical backfill (`READ_HEALTH_DATA_HISTORY`), background refresh (`READ_HEALTH_DATA_IN_BACKGROUND`), and additional metrics (body fat, lean mass, bone mass, body water mass, HRV, SpO₂, VO₂ max, hydration, nutrition, floors climbed).
+- **Daily dashboard, widget & morning updates:** Home-screen widget (`DailyWidget`), scheduled morning/daytime background sync (`MorningJob`), and local workout reminders (`WorkoutAlerts`).
+- **Optional Gemini coaching:** Local-key-protected Gemini API integration (`GeminiCoach`) with explicit JSON review before sending and optional scheduled morning summary.
+- **Google Drive & Excel export:** Multi-sheet XLSX workbook export with charts (`workbook.js`) and optional Google Drive upload via `drive.file` scope (`DriveReports`).
+- **Wear OS 1.7 companion & Watch Installer:** Updated Wear OS app (`versionCode` `605`) with watch-side load selection, set timing, and per-set heart-rate metrics, plus the phone-side wireless ADB Watch Installer (`com.repreactor.watchinstaller`, `versionCode` `3`).
+- **Signed final release APKs:** Published matched, identically signed `v1.7.0` APKs in `releases/v1.7.0/` (`rep-reactor-1.7.apk`, `rep-reactor-1.7-wear.apk`, and `rep-reactor-1.7-watch-installer.apk`) with `SHA256SUMS.txt`.
+
+### Changed
+- Promoted `1.7.0` from preview (`com.repreactor.preview`, `"Rep Reactor Preview"`) to the final production package (`com.repreactor.app`, `"Rep Reactor"`, phone `versionCode` `604`, watch `versionCode` `605`).
+- Updated `targetSdkVersion` to `36` (Android 16) for phone and Wear OS runtimes.
+
+### Fixed
+- **APK installation failure:** Changed `<activity-alias>` `android:targetActivity` for `HealthPermissionUsageActivity` in `AndroidManifest.xml` from relative `.PrivacyActivity` to fully-qualified `com.repreactor.app.PrivacyActivity`. Previously, `aapt2 --rename-manifest-package` left `.PrivacyActivity` unresolved under `com.repreactor.preview`, causing Android's package parser to reject the APK before showing the install dialog.
+
+## [1.5.0] - Baseline (Archived)
+
+### Added
+- Local-first Android strength tracker (`com.repreactor.app`, `versionCode` `7`) with English and Brazilian Portuguese localization, light/dark/system themes, double progression, custom routines, exercise library with illustrations, JSON backup/restore, and Health Connect recovery charts.
+- Wear OS companion app with workout sync, auto-rep counting, and manual corrections.
+
+## [1.0.1] - Initial Release (Archived)
+
+### Added
+- Initial Android release of Rep Reactor (`com.repreactor.app`).

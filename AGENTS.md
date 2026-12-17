@@ -55,3 +55,4 @@ Wear OS Data Layer requires the phone and watch runtime APKs to share the applic
 3. Test Health Connect with synthetic data for steps, sleep, known effort/pulse timestamps, and missing samples. Open Progress after import, scroll its content, and confirm the bottom tabs stay available. Use a compatible Android device for permission handling and Samsung Health import.
 4. Install the phone APK and Watch Installer side by side. Export the embedded APK and compare it byte-for-byte with the signed watch runtime. On a paired Wear OS watch, test workout state, timed sets, auto-count, manual override, protected sensor access, rest and reconnect. An emulator or mocked bridge can verify behavior around the protocol. Real rep counts and heart-rate readings require hardware.
 5. Report the checks you ran and any verification that requires a physical device.
+6. Keep [CHANGELOG.md](CHANGELOG.md) up to date whenever adding features, fixing bugs, or cutting a release.
