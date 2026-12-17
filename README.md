@@ -2,7 +2,7 @@
 
 Track strength sessions on Android and Wear OS, compare training with sleep and daily activity, and review weekly, monthly and yearly trends. Routines, logs and reports work locally. Health Connect, Gemini and Google Drive are optional. The interface supports English and Brazilian Portuguese.
 
-[Download 1.7](releases/v1.7.0/) · [Changelog](CHANGELOG.md) · [Signing instructions](release/README.txt) · [Play checklist](release/PLAY.md) · [Privacy policy draft](release/PRIVACY.md)
+[Download 1.7.0](https://github.com/Martinezjpo-git/rep-reactor/releases/tag/v1.7.0) · [Changelog](CHANGELOG.md) · [Signing instructions](release/README.txt) · [Play checklist](release/PLAY.md) · [Privacy policy draft](release/PRIVACY.md)
 
 ## Choose a build
 
