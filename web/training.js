@@ -15,6 +15,7 @@ function acceptSet(e,t){
  if(!t.done){
   t.done=true;
   if(!ui.editSession&&!t.loggedAt)t.loggedAt=Date.now();
+  if(typeof haptic==='function')haptic('tick');
  }
  carryForward(e,t);
 }

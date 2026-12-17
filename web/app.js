@@ -21,6 +21,7 @@ systemTheme.addEventListener('change',applyAppearance);
 window.onNativeSystemTheme=(dark)=>{nativeNight=dark;applyAppearance();};
 
 const $=(id)=>document.getElementById(id);
+const haptic=(kind='tap')=>{try{window.NativeReactor?.haptic?.(kind);}catch{}};
 const esc=(value)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const fmt=(value)=>new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(value);
 const dayLabel=(key,options={month:'short',day:'numeric'})=>R.dateOf(key).toLocaleDateString(locale(),options);
@@ -677,6 +678,35 @@ function liftChart(){
  (loadMode?field(tr("Measure"),select('chart-metric',[['best',mode==='assisted'?tr("Lowest assistance"):tr("Top working weight")],['reps',tr("Reps at a weight")]],ui.chartMetric,'data-chart="metric"')):'')+'</div>'+
  (metricId==='reps'&&weights.length?field(tr("Weight in kg"),select('chart-at',weights.map(w=>[w,fmt(w)+' kg']),at,'data-chart="at"')):'')+graph(points,unit,'var(--graph-cyan)')+'</div>';
 }
+function exerciseTrendGraph(s,e){
+ const weighted=R.isWeighted(e.exercise.mode)||e.exercise.mode==='assisted';
+ const metricOf=entry=>weighted?R.entryVolume(entry):sumBy(R.working(entry),t=>R.num(t.reps));
+ const unit=weighted?'kg':(e.exercise.mode==='timed'?tr('sec'):tr('reps'));
+ const hist=db.sessions
+  .filter(x=>x.ended<=s.ended)
+  .sort((a,b)=>a.ended-b.ended)
+  .map(x=>({s:x,e:x.entries.find(en=>en.exercise.id===e.exercise.id&&R.working(en).length)}))
+  .filter(x=>x.e)
+  .slice(-5);
+ if(!hist.length)return '';
+ const pts=hist.map(x=>({label:x.s.id===s.id?bilingual('Now','Hoje'):dayLabel(x.s.date,{day:'numeric',month:'short'}),value:metricOf(x.e)}));
+ let proj=null;
+ if(pts.length>=2){
+  const n=pts.length,mx=(n-1)/2,my=sumBy(pts,p=>p.value)/n;
+  let num=0,den=0;
+  pts.forEach((p,i)=>{num+=(i-mx)*(p.value-my);den+=(i-mx)*(i-mx);});
+  const slope=den?num/den:0;
+  proj=Math.max(pts.at(-1).value*0.95,Math.round((pts.at(-1).value+Math.max(slope,pts.at(-1).value*0.025))*10)/10);
+ }else if(pts.length===1&&pts[0].value>0){
+  proj=Math.round(pts[0].value*1.03*10)/10;
+ }
+ const curVal=pts.at(-1).value;
+ const prevVal=pts.length>=2?pts.at(-2).value:null;
+ const delta=prevVal>0?Math.round(100*(curVal/prevVal-1)):null;
+ return '<div class="tight"><div class="between"><small>'+bilingual('Effort trend','Tendência de esforço')+' ('+esc(unit)+')</small>'+
+  '<small>'+(delta!=null?(delta>=0?'+':'')+delta+'% '+bilingual('vs prev','vs ant.')+' · ':'')+bilingual('Next ~','Próx ~')+fmt(Math.round(proj||curVal))+' '+esc(unit)+'</small></div>'+
+  trendGraph(pts,unit,proj)+'</div>';
+}
 function report(){
  const s=session(ui.detail);
  if(!s)return historyPage();
@@ -684,37 +714,63 @@ function report(){
  const dailySeed=[...String(s.date||'')].reduce((a,c)=>a*31+c.charCodeAt(0),7);
  const comparison=R.compare(kg,dailySeed);
  const records=R.records(db,s,tr,exerciseName,fmt);
+ const prNames=new Set(records.map(r=>r.name));
  const minutes=Math.max(0,Math.floor((s.ended-s.started)/60000));
  const duration=minutes?minutes+' min':'<1 min';
- const match=linkedSession(s,matchesFor(s));
+ const cal=estimateSessionCalories(s);
+ const match=cal.match;
  const prevSame=db.sessions.filter(x=>x.id!==s.id&&x.ended<s.ended&&x.routineId===s.routineId).sort((a,b)=>b.ended-a.ended)[0];
  const volDelta=prevSame&&R.volume(prevSame)>0?Math.round(100*(kg/R.volume(prevSame)-1)):null;
  const samples=match
   ?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=match.time-15000&&h.time<=match.time+match.value*60000+15000)
   :db.health.filter(h=>h.type==='heart-window'&&h.time>=s.started-15000&&h.time<=s.ended+15000);
- const overviewCard='<div class="card stack workout-overview"><div class="between"><h3>'+bilingual('Workout overview','Resumo do treino')+'</h3>'+
-  (volDelta!=null?'<span class="tag '+(volDelta>=0?'good':'pink')+'">'+(volDelta>=0?'+':'')+volDelta+'% '+bilingual('vs last','vs anterior')+'</span>':'')+'</div>'+
-  (match?'<div class="row"><span class="tag cyan">♥ '+bilingual('Avg','Méd')+' '+displayStat(rounded(match.avgBpm),'bpm')+'</span>'+
-   (match.maxBpm?'<span class="tag pink">'+bilingual('Peak','Pico')+' '+match.maxBpm+' bpm</span>':'')+
-   (match.active?'<span class="tag good">'+fmt(Math.round(match.active))+' kcal</span>':'')+
-   '<small>'+esc(match.label||match.category)+'</small></div>':'<small>'+bilingual('Link a Samsung Health exercise below to merge HR & calories automatically.','Vincule um exercício do Samsung Health abaixo para mesclar FC e calorias.')+'</small>')+
-  '<p>'+esc(bilingual(
-   R.countSets(s)+' working sets across '+duration+(records.length?' with '+records.length+' new personal best'+(records.length>1?'s':'')+'!':'.')+(volDelta!=null?(volDelta>0?' Volume up '+volDelta+'% from your previous '+sessionLabel(s)+'.':volDelta<0?' Lighter session ('+volDelta+'% vs last) — great for recovery.':' Matched your previous volume.'):''),
-   R.countSets(s)+' séries de trabalho em '+duration+(records.length?' com '+records.length+' novo'+(records.length>1?'s':'')+' recorde'+(records.length>1?'s':'')+'!':'.')+(volDelta!=null?(volDelta>0?' Volume +'+volDelta+'% em relação ao último '+sessionLabel(s)+'.':volDelta<0?' Sessão mais leve ('+volDelta+'% vs anterior).':' Mesmo volume da sessão anterior.'):'')
-  ))+'</p></div>';
+ const pace=minutes>0?Math.round(kg/minutes):0;
+ const topRegions=Object.entries(R.regions([s],exerciseName)).filter(([,r])=>r.direct>0).sort((a,b)=>b[1].direct-a[1].direct).slice(0,3).map(([k])=>tr(k));
+ let topLift={name:'',kg:0};
+ const effortLevels=[];
  let prevSetEnd=s.started;
- const logCards=s.entries.filter(e=>e.sets.some(t=>t.done)).map(e=>{
+ const doneEntries=s.entries.filter(e=>e.sets.some(t=>t.done));
+ const logCards=doneEntries.map(e=>{
+  const exName=exerciseName(e.exercise);
+  const isPb=prNames.has(exName);
   const setRows=e.sets.filter(t=>t.done).map(t=>{
+   const w=R.num(t.kg);
+   if(!t.warm&&w>topLift.kg)topLift={name:exName,kg:w};
    const pulse=setMatchedPulse(s,e,t,samples,prevSetEnd);
    if(t.ended||t.loggedAt)prevSetEnd=t.ended||t.loggedAt;
    const eff=t.warm?null:estimateSetEffort(s,e,t,pulse);
+   if(eff?.level)effortLevels.push(eff.level);
    return '<small>'+esc(t.warm?tr("Warm-up · "):'')+esc(R.isWeighted(e.exercise.mode)||e.exercise.mode==='assisted'?t.kg+' kg × ':'')+esc(t.reps+' '+(e.exercise.mode==='timed'?tr('sec'):tr('reps')))+
     (t.rir!==''?' · '+esc(t.rir)+' RIR':(eff?.inferred?' · '+esc(eff.label):''))+
     (pulse?' · ♥ '+fmt(pulse.mean)+(pulse.peak?' / '+fmt(pulse.peak):'')+' bpm':'')+
     (t.failed?tr(" · Missed rep"):'')+'</small>';
   }).join('');
-  return '<div class="card tight"><h3>'+esc(exerciseName(e.exercise))+'</h3>'+setRows+(e.note?'<small class="wrap">'+esc(e.note)+'</small>':'')+'</div>';
+  return '<div class="card flat tight"><div class="between"><h3>'+esc(exName)+'</h3>'+
+   (isPb?'<span class="pb-badge">'+icon('trophy')+' PB</span>':'')+'</div>'+
+   exerciseTrendGraph(s,e)+setRows+(e.note?'<small class="wrap">'+esc(e.note)+'</small>':'')+'</div>';
  }).join('');
+ const avgEff=effortLevels.length?rounded(sumBy(effortLevels,x=>x)/effortLevels.length):null;
+ const overviewCard='<div class="card stack workout-overview"><div class="between"><h3>'+bilingual('Workout overview','Resumo do treino')+'</h3>'+
+  (volDelta!=null?'<span class="tag '+(volDelta>=0?'good':'pink')+'">'+(volDelta>=0?'+':'')+volDelta+'% '+bilingual('vs last','vs anterior')+'</span>':'')+'</div>'+
+  '<div class="overview-grid">'+
+   '<div><small>'+bilingual('Est. calories','Calorias est.')+'</small><strong>≈ '+fmt(cal.totalKcal)+' kcal</strong></div>'+
+   '<div><small>'+bilingual('Pace','Ritmo')+'</small><strong>'+(pace?fmt(pace)+' kg/min':'—')+'</strong></div>'+
+   '<div><small>'+bilingual('Avg effort','Esforço méd.')+'</small><strong>'+(avgEff?fmt(avgEff)+' / 5':'—')+'</strong></div>'+
+   '<div><small>'+bilingual('Top lift','Maior carga')+'</small><strong>'+(topLift.kg?fmt(topLift.kg)+' kg':'—')+'</strong></div>'+
+  '</div>'+
+  (match?'<div class="row"><span class="tag cyan">♥ '+bilingual('Avg','Méd')+' '+displayStat(rounded(match.avgBpm),'bpm')+'</span>'+
+   (match.maxBpm?'<span class="tag pink">'+bilingual('Peak','Pico')+' '+match.maxBpm+' bpm</span>':'')+
+   (match.active?'<span class="tag good">'+fmt(Math.round(match.active))+' kcal (Samsung)</span>':'')+
+   '<small>'+esc(match.label||match.category)+'</small></div>':'')+
+  (topRegions.length?'<small>'+bilingual('Focus muscles: ','Músculos foco: ')+'<strong>'+esc(topRegions.join(' · '))+'</strong>'+(topLift.kg?' · '+esc(topLift.name):'')+'</small>':'')+
+  '<p>'+esc(bilingual(
+   R.countSets(s)+' working sets across '+doneEntries.length+' exercises in '+duration+(records.length?' with '+records.length+' new personal best'+(records.length>1?'s':'')+' 🏆!':'.')+
+   (volDelta!=null?(volDelta>0?' Volume climbed '+volDelta+'% over your previous '+sessionLabel(s)+'.':volDelta<0?' Lighter session ('+volDelta+'% vs last) — smart recovery pacing.':' Matched your previous volume.'):'')+
+   (avgEff?' Average intensity landed around '+fmt(avgEff)+'/5.':'' ),
+   R.countSets(s)+' séries em '+doneEntries.length+' exercícios ('+duration+')'+(records.length?' com '+records.length+' recorde'+(records.length>1?'s':'')+' 🏆!':'.')+
+   (volDelta!=null?(volDelta>0?' Volume +'+volDelta+'% em relação ao último '+sessionLabel(s)+'.':volDelta<0?' Sessão mais leve ('+volDelta+'% vs anterior).':' Mesmo volume da sessão anterior.'):'')+
+   (avgEff?' Intensidade média em '+fmt(avgEff)+'/5.':'' )
+  ))+'</p></div>';
  return heading(dayLabel(s.date),tr("Reactor Report"),sessionLabel(s))+
  '<div class="card report-art stack">'+(comparison?animalDoodle(comparison.name):'<div>'+icon('bolt')+'</div>')+'<div class="big-number">'+esc(fmt(kg))+" kg</div><small>"+tr("Total logged load")+"</small>"+
  (comparison?"<h3>"+tr("About")+" "+esc(comparisonLabel(comparison))+"</h3><small>"+tr("Approximate comparison ·")+" "+esc(tr('{0} kg each',fmt(comparison.mass)))+'</small>':'')+'</div>'+
@@ -723,8 +779,9 @@ function report(){
  (s.before||s.after||s.note?"<div class=\"card tight\" style=\"margin-top:10px\"><h3>"+tr("Workout check-in")+"</h3><small>"+esc(tr('Energy {0} before · {1} after',s.before??'—',s.after??'—'))+'</small>'+(s.note?'<p class="wrap">'+esc(s.note)+'</p>':'')+'</div>':'')+
  (records.length?section(tr("Personal records"))+'<div class="stack">'+records.map(pr=>'<div class="card row nowrap"><span class="tile-icon pink">'+icon('trophy')+'</span><span><h3>'+esc(pr.name)+'</h3><small>'+esc(pr.detail)+'</small></span></div>').join('')+'</div>':'')+
  calorieReport(s)+liftPulse(s)+mobility(s,true)+watchSummary(s)+section(tr("Muscles worked"))+bodyPanel(R.regions([s],exerciseName),false,true)+section(tr("Effort by region"))+effortPanel(R.regions([s],exerciseName))+
- section(tr("Workout log"),button(tr("Edit"),'edit-session',s.id,'edit','ghost'))+'<div class="stack">'+logCards+
- button(tr("Delete workout"),'delete-session-confirm',s.id,'','warn')+'</div>';
+ '<details class="card collapsible-card" style="margin-top:14px"><summary class="between"><span>'+icon('dumbbell')+' '+tr("Workout log")+' · '+doneEntries.length+' '+bilingual('exercises','exercícios')+'</span><small>'+R.countSets(s)+' '+tr("Working sets")+'</small></summary>'+
+ '<div class="stack" style="margin-top:12px"><div class="between"><small>'+bilingual('Per-exercise effort trends & projected next target','Tendências de esforço e projeção do próximo treino')+'</small>'+button(tr("Edit"),'edit-session',s.id,'edit','ghost')+'</div>'+logCards+'</div></details>'+
+ '<div style="margin-top:12px">'+button(tr("Delete workout"),'delete-session-confirm',s.id,'','warn')+'</div>';
 }
 function historyPage(){
  const all=[...db.sessions.map(item=>({...item,type:'lift'})),...db.cardio.map(item=>({...item,type:'cardio'}))].sort((a,b)=>b.date.localeCompare(a.date)||(b.ended||0)-(a.ended||0));
@@ -873,7 +930,7 @@ function settings(){
  button(tr("Export backup"),'backup',null,'download','tonal full')+button(tr("Export sets as CSV"),'csv',null,'download','tonal full')+button(tr("Restore backup"),'restore',null,'history','ghost full')+'</div>'+
  (window.NativeReactor?.privacy?tile('spark',bilingual('Privacy and health data','Privacidade e dados de saúde'),bilingual('Permissions, sharing and deletion','Permissões, compartilhamento e exclusão'),'privacy',null):'')+
  tile('photo',tr('Image credits'),tr('Credits for resized demonstration photos and their licenses.'),'image-credits',null)+
- '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 2.0.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 2.0.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
+ '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 2.1.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 2.1.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
 }
 function targetsDialog(){
  modal(tr("Weekly muscle targets"),form('targets',"<p class=\"muted\">"+tr("Targets use direct working sets. Set a region to zero to skip its weekly target.")+"</p><div class=\"form-grid\">"+R.REGIONS.map((r,i)=>field(tr(r),number('target-'+i,db.settings.targets[r],0,100,1,true))).join('')+'</div>'));
@@ -1165,7 +1222,7 @@ const submissions={...reviewSubmissions,
   s.after=data.get('after')===''?null:Number(data.get('after'));
   s.entries=s.entries.filter(e=>e.sets.some(t=>t.done));
   s.ended=Date.now();delete s.restEnd;
-  db.sessions.push(s);db.draft=null;save();close();showReport(s.id);
+  db.sessions.push(s);db.draft=null;save();close();haptic('finish');showReport(s.id);
  },
  exercise(form,data){
   const d=form.dataset;
@@ -1234,7 +1291,9 @@ $('dialog').addEventListener('cancel',event=>{if(previewReturn){event.preventDef
 document.addEventListener('click',event=>{
  const button=event.target.closest('[data-act]');
  if(!button||button.disabled)return;
- actions[button.dataset.act]?.(button.dataset.id||'');
+ const act=button.dataset.act;
+ haptic(act==='start'||act==='coach-refresh'||act==='finish'?'heavy':act==='nav'||act==='review-mode'||act==='review-focus'?'tick':'tap');
+ actions[act]?.(button.dataset.id||'');
 });
 document.addEventListener('keydown',event=>{
  if(event.key==='Enter'&&['kg','reps'].includes(event.target.dataset.setField)){

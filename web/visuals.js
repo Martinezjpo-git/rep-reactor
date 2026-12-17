@@ -153,3 +153,28 @@ function animalDoodle(name){
  else art='<rect x="24" y="34" width="48" height="28" rx="10"/><circle cx="38" cy="46" r="2.2" fill="currentColor"/><circle cx="58" cy="46" r="2.2" fill="currentColor"/><path d="M41 54c4 3 10 3 14 0M34 34l-4-8M62 34l4-8"/>';
  return '<svg class="animal-doodle" viewBox="0 0 96 76" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+art+'</svg>';
 }
+
+function trendGraph(points, unit, projected){
+ if(!points.length)return '';
+ const all=projected!=null?[...points,{label:bilingual('Next','Próx'),value:projected,proj:true}]:points;
+ const vals=all.map(p=>p.value).filter(Number.isFinite);
+ if(!vals.length)return '';
+ const W=340,H=108,pos={left:38,right:322,top:14,bottom:82};
+ const rawMax=Math.max(...vals),rawMin=Math.min(...vals);
+ const pad=Math.max(1,(rawMax-rawMin)*0.18);
+ const max=rawMax+pad,min=Math.max(0,rawMin-pad);
+ const span=max-min||1;
+ const pX=i=>all.length===1?180:pos.left+i*(pos.right-pos.left)/(all.length-1);
+ const pY=n=>pos.bottom-(n-min)/span*(pos.bottom-pos.top);
+ const ticks=[rawMax,rawMin].map(n=>'<path d="M '+pos.left+' '+pY(n)+'H '+pos.right+'" stroke="var(--graph-grid)" stroke-dasharray="2 3"/><text x="0" y="'+(pY(n)+3)+'">'+fmt(Math.round(n))+'</text>').join('');
+ const realPts=points.map((p,i)=>[pX(i),pY(p.value)]);
+ const solid=realPts.length>1?'<polyline points="'+realPts.map(x=>x.join(',')).join(' ')+'" fill="none" stroke="var(--graph-cyan)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>':'';
+ const projLine=projected!=null&&realPts.length?'<line x1="'+realPts.at(-1)[0]+'" y1="'+realPts.at(-1)[1]+'" x2="'+pX(all.length-1)+'" y2="'+pY(projected)+'" stroke="var(--graph-pink)" stroke-width="2" stroke-dasharray="4 4"/>':'';
+ const dots=all.map((p,i)=>{
+  const isCur=!p.proj&&i===points.length-1;
+  if(p.proj)return '<circle cx="'+pX(i)+'" cy="'+pY(p.value)+'" r="4.5" fill="var(--graph-dot)" stroke="var(--graph-pink)" stroke-width="2" stroke-dasharray="2 1"><title>'+esc(p.label)+' · '+fmt(Math.round(p.value))+' '+esc(unit)+'</title></circle>';
+  return '<circle cx="'+pX(i)+'" cy="'+pY(p.value)+'" r="'+(isCur?5:3.5)+'" fill="'+(isCur?'var(--graph-pink)':'var(--graph-cyan)')+'" stroke="var(--graph-dot)" stroke-width="1.5"><title>'+esc(p.label)+' · '+fmt(Math.round(p.value))+' '+esc(unit)+'</title></circle>';
+ }).join('');
+ const labels=all.map((p,i)=>(i===0||i===points.length-1||p.proj)?'<text x="'+pX(i)+'" y="99" text-anchor="middle">'+esc(p.label)+'</text>':'').join('');
+ return '<svg class="graph trend-mini" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(unit)+' trend">'+ticks+solid+projLine+dots+labels+'</svg>';
+}

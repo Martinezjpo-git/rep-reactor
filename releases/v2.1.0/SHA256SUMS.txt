@@ -1,0 +1,8 @@
+5674e0ccd954a7b2e855aa7d4e79df88c8e705c53263e73e23d72971fbfbd49c  rep-reactor-2.1.0.apk
+b1d8237f882b92a7ac70a9c7f9aef04a314e37f7928b12f7c59d64909da5e758  rep-reactor-1.7-wear.apk
+c9cf7078f6f4b322a3f73478b10b85b6273c864e660a14ab4f65adf0d2b20e38  rep-reactor-1.7-watch-installer.apk
+
+Signing certificate (shared across phone, watch, and watch installer):
+DN: CN=Rep Reactor
+SHA-256: 4309012a01c3aa6920de387cdd155fbaa3defe457d485db63d0dd32d96929f62
+SHA-1:   99:5B:27:D7:B4:85:C2:B0:85:3F:26:F4:FC:BF:EE:D2:FE:33:B7:6E

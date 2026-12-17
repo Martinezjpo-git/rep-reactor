@@ -79,58 +79,89 @@ function linkedSession(s,choices){
  if(db.sessions.some(other=>other!==s&&sessionOverlap(other,match)>sessionOverlap(s,match)))return;
  return match;
 }
-function calorieReport(s){
+function estimateSessionCalories(s){
  const choices=matchesFor(s);
  const match=linkedSession(s,choices);
+ const p=db.settings;
+ const rawKg=weightsBetween('',s.date).at(-1)?.[1]??p.bodyMass??weightsBetween(s.date,R.todayKey())[0]?.[1];
+ const rawCm=p.height||db.health.filter(h=>h.type==='height').sort(byTime).at(-1)?.value;
+ const rawAge=p.age;
+ const hasBody=rawKg>=25&&rawKg<=400&&rawCm>=100&&rawCm<=250&&rawAge>=18&&rawAge<=100;
+ const kg=hasBody?rawKg:(rawKg>=25&&rawKg<=400?rawKg:75);
+ const cm=hasBody?rawCm:(rawCm>=100&&rawCm<=250?rawCm:175);
+ const age=hasBody?rawAge:(rawAge>=18&&rawAge<=100?rawAge:30);
+ const rest=(10*kg+6.25*cm-5*age-78)/1440; // kcal/min resting (Mifflin-St Jeor midpoint)
+ const samples=match?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=Math.max(s.started,match.time)-15000&&h.time<=Math.min(s.ended,match.time+match.value*60000)+15000):[];
+ const estimates=new Map();
+ let hrSets=0,mechSets=0;
+ let previous=s.started;
+ for(const e of s.entries){
+  const doneSets=e.sets.filter(t=>t.done);
+  if(!doneSets.length)continue;
+  const row={kcal:0,n:0,seconds:0,hr:0,mech:0};
+  const isLower=['Quads','Hamstrings','Glutes','Calves','Abductors','Adductors'].includes(e.exercise.primary);
+  const isCompound=isLower||['Chest','Back','Lats','Upper back','Lower back','Shoulders'].includes(e.exercise.primary);
+  for(const t of doneSets){
+   const end=t.ended||t.loggedAt;
+   const watch=t.watchPulse;
+   let usedHr=false;
+   if((watch||samples.length)&&end){
+    const start=Math.max(previous,t.started||end-75000,watch?s.started:(match?match.time:s.started));
+    const stop=Math.min(end,watch?s.ended:(match?match.time+match.value*60000:s.ended),s.ended);
+    previous=Math.max(previous,end);
+    if(stop>start){
+     const readings=samples.filter(h=>h.time>=start-10000&&h.time<=stop+10000).sort(byTime);
+     const bpm=watch?watch.mean:(readings.length?sumBy(readings,r=>r.value)/readings.length:0);
+     if(bpm>=60){
+      const met=3.5+2.5*clamp((bpm/(208-0.7*age)-0.5)/0.35,0,1);
+      row.kcal+=Math.max(0,rest)*(met-1)*(stop-start)/60000;
+      row.seconds+=(stop-start)/1000;
+      row.n++;row.hr++;hrSets++;usedHr=true;
+     }
+    }
+   }
+   if(!usedHr){
+    const reps=Math.max(1,R.num(t.reps)||8);
+    const load=R.isWeighted(e.exercise.mode)?R.num(t.kg):(e.exercise.mode==='assisted'?Math.max(10,kg-R.num(t.kg)):kg*0.55);
+    const durMin=e.exercise.mode==='timed'?Math.max(0.3,reps/60):clamp((reps*3.8+25)/60,0.45,1.8);
+    const relLoad=clamp(load/Math.max(40,kg),0.15,2.2);
+    const effortBoost=t.failed||String(t.rir)==='0'?1.18:String(t.rir)==='1'?1.1:t.warm?0.72:1.0;
+    const baseMet=(isLower?5.4:isCompound?4.7:3.8)+relLoad*0.85;
+    const met=clamp(baseMet*effortBoost,2.8,7.2);
+    const activeKcal=Math.max(0.5,rest)*(met-1)*durMin;
+    // Mechanical work (lifting ~0.55 m/rep at ~20% muscular efficiency): load * 9.81 * 0.55 * reps / (4184 * 0.2)
+    const mechKcal=(load*reps*0.0064)*(t.warm?0.6:1);
+    row.kcal+=activeKcal+mechKcal;
+    row.seconds+=durMin*60;
+    row.n++;row.mech++;mechSets++;
+   }
+  }
+  if(row.n)estimates.set(e,row);
+ }
+ const totalKcal=Math.round(sumBy([...estimates.values()],x=>x.kcal));
+ return {choices,match,kg,cm,age,hasBody,estimates,totalKcal,hrSets,mechSets};
+}
+
+function calorieReport(s){
+ const r=estimateSessionCalories(s);
  const menu=field(bilingual('Link an exercise session','Vincular uma sessão'),select('session-link',[
   ['',bilingual('Auto · single overlap','Auto · uma coincidência')],['off',bilingual('Unlinked','Desvinculado')],
-  ...choices.map(h=>[h.id,healthSource(h.source)+' · '+tr(h.label||'Exercise')+' · '+timeLabel(h.time)+' · '+fmt(h.value)+' min'])
+  ...r.choices.map(h=>[h.id,healthSource(h.source)+' · '+tr(h.label||'Exercise')+' · '+timeLabel(h.time)+' · '+fmt(h.value)+' min'])
  ],s.healthId||'','data-link-session'));
- let html=section(bilingual('Estimated active calories','Calorias ativas estimadas'))+'<div class="card stack">'+menu;
- const direct=s.entries.some(e=>e.sets.some(t=>t.done&&t.watchPulse));
- if(!match&&!direct)return html+'<small>'+bilingual('Import overlapping exercise and heart rate records, then pick a session. Linking is local.','Importe exercícios e frequência cardíaca do horário e escolha uma sessão. O vínculo é local.')+'</small></div>';
- const p=db.settings;
- const kg=weightsBetween('',s.date).at(-1)?.[1]??p.bodyMass??weightsBetween(s.date,R.todayKey())[0]?.[1];
- const cm=p.height||db.health.filter(h=>h.type==='height').sort(byTime).at(-1)?.value;
- const age=p.age;
- if(match)html+='<small>'+esc(healthSource(match.source)+' · '+tr(match.label||'Exercise')+' · '+timeLabel(match.time))+'</small>';
- if(!(kg>=25&&kg<=400&&cm>=100&&cm<=250&&age>=18&&age<=100))
-  return html+'<small>'+bilingual('Add weight, height and age in Settings.','Adicione peso, altura e idade em Configurações.')+'</small></div>';
- html+='<small>'+fmt(kg)+' kg · '+fmt(cm)+' cm · '+fmt(age)+' '+bilingual('years','anos')+'</small>';
- if(direct)html+='<small>Galaxy Watch · '+bilingual('Direct set readings','Leituras diretas por série')+'</small>';
- const samples=match?db.health.filter(h=>h.type==='heart-window'&&h.time>=Math.max(s.started,match.time)&&h.time<Math.min(s.ended,match.time+match.value*60000)):[];
- const pulse=samples.filter(h=>h.source===match.source);
- const estimates=new Map();
- const ends=s.entries.flatMap(e=>e.sets.filter(t=>t.done&&(t.ended||t.loggedAt)).map(t=>({e,t,end:t.ended||t.loggedAt}))).sort((a,b)=>a.end-b.end);
- let previous=s.started;
- for(const {e,t,end} of ends){
-  const watch=t.watchPulse;
-  if(!watch&&!match)continue;
-  const start=Math.max(previous,t.started||end-90000,watch?s.started:match.time);
-  previous=end;
-  const stop=Math.min(end,watch?s.ended:match.time+match.value*60000,s.ended);
-  if(stop<=start)continue;
-  const readings=pulse.filter(h=>h.time>=start&&h.time<stop).sort(byTime);
-  if(watch?(watch.first-start>35000||stop-watch.last>35000||(stop-start)/watch.n>35000):readings.length<2||readings[0].time-start>35000||stop-readings.at(-1).time>35000||
-     readings.some((r,i)=>i&&r.time-readings[i-1].time>45000))continue;
-  const bpm=watch?watch.mean:sumBy(readings,r=>r.value)/readings.length;
-  // Mifflin-St Jeor midpoint, scaled by a rough 3.5–6 MET lifting intensity.
-  const rest=(10*kg+6.25*cm-5*age-78)/1440;
-  const met=3.5+2.5*clamp((bpm/(208-.7*age)-.5)/.35,0,1);
-  const row=estimates.get(e)||{kcal:0,n:0,seconds:0};
-  row.kcal+=Math.max(0,rest)*(met-1)*(stop-start)/60000;
-  row.seconds+=(stop-start)/1000;
-  row.n++;
-  estimates.set(e,row);
- }
- if(!pulse.length&&!direct)html+='<small>'+bilingual('No matching heart rate from this source. Sync your tracker and import again.','Sem pulso correspondente desta fonte. Sincronize e importe novamente.')+'</small>';
- if(estimates.size)html+='<strong>≈ '+fmt(Math.round(sumBy([...estimates.values()],x=>x.kcal)))+' kcal · '+bilingual('matched intervals','intervalos correspondentes')+'</strong>';
+ const methodBadge=r.hrSets&&r.mechSets?bilingual('HR + load/body','FC + carga/corpo'):r.hrSets?bilingual('Heart rate','Frequência cardíaca'):bilingual('Load + body est.','Est. carga + corpo');
+ let body='<div class="stack" style="margin-top:10px">'+menu;
+ if(r.match)body+='<small>'+esc(healthSource(r.match.source)+' · '+tr(r.match.label||'Exercise')+' · '+timeLabel(r.match.time))+'</small>';
+ body+='<small>'+fmt(r.kg)+' kg · '+fmt(r.cm)+' cm · '+fmt(r.age)+' '+bilingual('years','anos')+(r.hasBody?'':bilingual(' (defaults used — set in Settings)',' (padrões — ajuste em Configurações)'))+'</small>';
+ body+='<strong>≈ '+fmt(r.totalKcal)+' kcal · '+esc(methodBadge)+'</strong>';
  for(const e of s.entries){
-  const row=estimates.get(e);
-  html+='<div class="between"><span>'+esc(exerciseName(e.exercise))+'</span><strong>'+(row?'≈ '+fmt(Math.round(row.kcal))+' kcal':'—')+'</strong></div>'+
-   (row?'<small>'+row.n+'/'+e.sets.filter(t=>t.done).length+' · '+secondsText(Math.round(row.seconds))+'</small>':'');
+  const row=r.estimates.get(e);
+  if(!row)continue;
+  const tag=row.hr?'HR':bilingual('load','carga');
+  body+='<div class="between"><span>'+esc(exerciseName(e.exercise))+'</span><strong>≈ '+fmt(Math.round(row.kcal))+' kcal</strong></div>'+
+   '<small>'+row.n+'/'+e.sets.filter(t=>t.done).length+' '+bilingual('sets','séries')+' · '+secondsText(Math.round(row.seconds))+' · '+tag+'</small>';
  }
- return html+'<small>'+bilingual('Rough estimate using heart rate and body measurements. Untimed sets use up to 90 s before entry, which can include rest. Gaps mean insufficient readings. Reimport after finishing.','Estimativa aproximada por pulso e medidas corporais. Séries sem cronômetro usam até 90 s antes do registro, incluindo possíveis pausas. Lacunas indicam poucos dados. Importe de novo após terminar.')+'</small></div>';
+ body+='<small>'+bilingual('Uses matched heart rate when available, and falls back to lifted load, reps, and your body profile (Mifflin-St Jeor) for sets without HR readings.','Usa a frequência cardíaca correspondente quando disponível e estima por carga, repetições e perfil corporal (Mifflin-St Jeor) nas séries sem FC.')+'</small></div>';
+ return '<details class="card collapsible-card" style="margin-top:10px"><summary class="between"><span>'+icon('activity')+' '+bilingual('Estimated active calories','Calorias ativas estimadas')+'</span><strong class="cyan">≈ '+fmt(r.totalKcal)+' kcal</strong></summary>'+body+'</details>';
 }
 
 function recoveryOverview(days,lifts,manual,health,steps){

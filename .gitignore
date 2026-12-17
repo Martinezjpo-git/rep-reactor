@@ -5,6 +5,7 @@
 !/releases/v1.7.1/*.apk
 !/releases/v1.8.0/*.apk
 !/releases/v2.0.0/*.apk
+!/releases/v2.1.0/*.apk
 *.idsig
 *.p12
 *.jks

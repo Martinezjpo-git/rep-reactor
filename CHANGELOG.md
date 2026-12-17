@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-17
+
+### Added
+- **Per-exercise effort trend graphs & PB trophies:** Inside the Workout Log on Reactor Reports, each exercise now displays an XY trend chart comparing total lifted load (or reps) across recent sessions with a dashed projected next-session trend and a **🏆 PB** badge whenever that exercise hit a personal best.
+- **Load + body-condition calorie fallback:** `estimateSessionCalories()` now estimates active calories for every set using lifted weight, reps, exercise type, and your body profile (Mifflin-St Jeor) whenever heart-rate readings aren't available.
+- **Haptic feedback across the app:** Added native Android haptic feedback (`VIBRATE`, `VibrationEffect`) for tab switches, set logging, buttons, and a celebratory multi-pulse haptic when finishing a workout.
+
+### Changed
+- **Collapsible Reactor Report sections:** Both **Estimated active calories** (showing total kcal in the header) and **Workout log** (showing exercise & set count) are now collapsible and start collapsed by default.
+- **Richer Workout Overview:** Added a 4-stat overview grid (Est. calories, Pace kg/min, Avg effort /5, Top lift), focus muscles, linked Samsung Health stats, and comparison vs the previous session.
+- **Double-back exit gesture:** On the root screen (`Today`), the first back gesture now shows a toast ("Swipe back again to exit") with a light haptic tap; a second back gesture within 2.5 s prompts "Close Rep Reactor?".
+
 ## [2.0.0] - 2026-12-17
 
 ### Added

@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     private WearLink wear;
     private boolean webReady;
     private String watchPayload;
+    private long lastBackAt;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -156,11 +157,47 @@ public final class MainActivity extends Activity {
             java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
+    private void triggerHaptic(String kind) {
+        try {
+            android.os.Vibrator vib = Build.VERSION.SDK_INT >= 31
+                ? getSystemService(android.os.VibratorManager.class).getDefaultVibrator()
+                : getSystemService(android.os.Vibrator.class);
+            if (vib == null || !vib.hasVibrator()) return;
+            if ("finish".equals(kind)) {
+                vib.vibrate(android.os.VibrationEffect.createWaveform(
+                    new long[]{0, 35, 65, 45, 75, 95}, new int[]{0, 150, 0, 195, 0, 255}, -1));
+            } else if ("heavy".equals(kind)) {
+                vib.vibrate(Build.VERSION.SDK_INT >= 29
+                    ? android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)
+                    : android.os.VibrationEffect.createOneShot(28, 200));
+            } else if ("tick".equals(kind)) {
+                vib.vibrate(Build.VERSION.SDK_INT >= 29
+                    ? android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)
+                    : android.os.VibrationEffect.createOneShot(10, 110));
+            } else {
+                vib.vibrate(Build.VERSION.SDK_INT >= 29
+                    ? android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK)
+                    : android.os.VibrationEffect.createOneShot(16, 150));
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void handleBack() {
         if (web == null) { finish(); return; }
         web.evaluateJavascript("typeof reactorBack === 'function' && reactorBack()", result -> {
             if (!"true".equals(result)) {
+                long now = System.currentTimeMillis();
                 boolean pt = "pt-BR".equals(UiAppearance.settings(this).getString("language","en"));
+                if (now - lastBackAt > 2500) {
+                    lastBackAt = now;
+                    triggerHaptic("tick");
+                    android.widget.Toast.makeText(this,
+                        pt ? "Volte novamente para sair" : "Swipe back again to exit",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                lastBackAt = 0;
+                triggerHaptic("heavy");
                 new android.app.AlertDialog.Builder(this)
                     .setTitle(pt ? "Fechar Rep Reactor?" : "Close Rep Reactor?")
                     .setMessage(pt ? "Tem certeza de que deseja sair do aplicativo?" : "Are you sure you want to exit the app?")
@@ -214,6 +251,7 @@ public final class MainActivity extends Activity {
 
     public final class ReactorBridge {
         @JavascriptInterface public String coachModel(){return coach.model();}
+        @JavascriptInterface public void haptic(String kind){runOnUiThread(()->triggerHaptic(kind));}
         @JavascriptInterface public void coachSettings(){runOnUiThread(coach::settings);}
         @JavascriptInterface public void askCoach(String data){runOnUiThread(()->coach.confirm(data));}
         @JavascriptInterface public void askCoachDirect(String data){runOnUiThread(()->coach.direct(data));}

@@ -246,3 +246,15 @@ pre.coach-text{max-height:40dvh;overflow:auto;font-size:12px}
  main.slide-left{animation:slide-in-left .2s cubic-bezier(.22,1,.36,1)}
  main.slide-right{animation:slide-in-right .2s cubic-bezier(.22,1,.36,1)}
 }
+.collapsible-card>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:750;color:var(--text)}
+.collapsible-card>summary::-webkit-details-marker{display:none}
+.collapsible-card>summary span{display:inline-flex;align-items:center;gap:6px}
+.collapsible-card>summary .icon{width:17px;height:17px;color:var(--cyan)}
+.pb-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:99px;font-size:11px;font-weight:800;background:#492140;color:#ffc4ea}
+.pb-badge .icon{width:13px;height:13px;color:var(--pink)}
+[data-theme="light"] .pb-badge{background:#fce7f3;color:#a81564}
+.overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.overview-grid>div{padding:8px 10px;border-radius:12px;background:#ffffff07;border:1px solid var(--line);display:grid;gap:2px}
+.overview-grid strong{font:700 16px var(--head);color:var(--text)}
+[data-theme="light"] .overview-grid>div{background:#f5f7fc}
+.trend-mini{max-height:110px;margin:2px 0}
