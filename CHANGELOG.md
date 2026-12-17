@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-17
+
+### Added
+- **Swipe between tabs:** Drag left or right on any main tab (`Today`, `Train`, `Calendar`, `Progress`, `Recovery`, `History`) to slide smoothly to the adjacent tab with a subtle haptic tick, while preserving Android's screen-edge back gesture and vertical scrolling.
+
 ## [2.1.0] - 2026-12-17
 
 ### Added

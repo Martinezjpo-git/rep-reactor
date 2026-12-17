@@ -930,7 +930,7 @@ function settings(){
  button(tr("Export backup"),'backup',null,'download','tonal full')+button(tr("Export sets as CSV"),'csv',null,'download','tonal full')+button(tr("Restore backup"),'restore',null,'history','ghost full')+'</div>'+
  (window.NativeReactor?.privacy?tile('spark',bilingual('Privacy and health data','Privacidade e dados de saúde'),bilingual('Permissions, sharing and deletion','Permissões, compartilhamento e exclusão'),'privacy',null):'')+
  tile('photo',tr('Image credits'),tr('Credits for resized demonstration photos and their licenses.'),'image-credits',null)+
- '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 2.1.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 2.1.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
+ '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 2.1.1 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 2.1.1 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
 }
 function targetsDialog(){
  modal(tr("Weekly muscle targets"),form('targets',"<p class=\"muted\">"+tr("Targets use direct working sets. Set a region to zero to skip its weekly target.")+"</p><div class=\"form-grid\">"+R.REGIONS.map((r,i)=>field(tr(r),number('target-'+i,db.settings.targets[r],0,100,1,true))).join('')+'</div>'));
@@ -1432,6 +1432,32 @@ window.reactorBack=()=>{
  }
  return false;
 };
+{
+ let sx=0,sy=0,st=0,track=false;
+ const mainEl=$('main');
+ mainEl.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1||$('dialog').open)return;
+  if(!tabs.some(t=>t[0]===ui.page))return;
+  const t=e.touches[0];
+  if(t.clientX<32||t.clientX>window.innerWidth-32)return;
+  if(e.target.closest('input,select,textarea,.drag-handle,pre,.weights'))return;
+  sx=t.clientX;sy=t.clientY;st=Date.now();track=true;
+ },{passive:true});
+ mainEl.addEventListener('touchend',e=>{
+  if(!track||!e.changedTouches.length)return;
+  track=false;
+  const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy,dt=Date.now()-st;
+  if(dt>700||Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6)return;
+  const idx=tabs.findIndex(x=>x[0]===ui.page);
+  if(idx<0)return;
+  const nextIdx=dx<0?idx+1:idx-1;
+  if(nextIdx>=0&&nextIdx<tabs.length){
+   haptic('tick');
+   screen(tabs[nextIdx][0]);
+  }
+ },{passive:true});
+ mainEl.addEventListener('touchcancel',()=>{track=false;},{passive:true});
+}
 render();
 syncAlerts();
 updateWidget();
