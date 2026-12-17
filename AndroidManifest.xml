@@ -76,7 +76,7 @@
             android:name=".HealthPermissionUsageActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
             android:exported="true"
-            android:targetActivity=".PrivacyActivity">
+            android:targetActivity="com.repreactor.app.PrivacyActivity">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/>
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS"/>
