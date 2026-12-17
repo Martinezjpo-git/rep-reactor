@@ -785,7 +785,7 @@ function settings(){
  button(tr("Export backup"),'backup',null,'download','tonal full')+button(tr("Export sets as CSV"),'csv',null,'download','tonal full')+button(tr("Restore backup"),'restore',null,'history','ghost full')+'</div>'+
  (window.NativeReactor?.privacy?tile('spark',bilingual('Privacy and health data','Privacidade e dados de saúde'),bilingual('Permissions, sharing and deletion','Permissões, compartilhamento e exclusão'),'privacy',null):'')+
  tile('photo',tr('Image credits'),tr('Credits for resized demonstration photos and their licenses.'),'image-credits',null)+
- '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 1.7.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 1.7.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
+ '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 1.7.1 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 1.7.1 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
 }
 function targetsDialog(){
  modal(tr("Weekly muscle targets"),form('targets',"<p class=\"muted\">"+tr("Targets use direct working sets. Set a region to zero to skip its weekly target.")+"</p><div class=\"form-grid\">"+R.REGIONS.map((r,i)=>field(tr(r),number('target-'+i,db.settings.targets[r],0,100,1,true))).join('')+'</div>'));

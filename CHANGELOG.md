@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-17
+
+### Fixed
+- **Gemini API key validation:** Updated `GeminiCoach.java` to strip whitespace and invisible clipboard characters (`\u200B-\u200D`, `\uFEFF`) and accept printable non-whitespace ASCII API keys (`[!-~]{16,512}`), allowing Google AI Studio keys containing `.` or other valid header characters that were previously rejected with "Check API key".
+
+### Changed
+- Bumped Android phone app to `1.7.1` (`versionCode` `606`), signed with the same `com.repreactor.app` certificate as `1.7.0` for in-place upgrades and seamless Wear OS pairing.
+
 ## [1.7.0] - 2026-12-17
 
 ### Added

@@ -2,17 +2,17 @@
 
 Track strength sessions on Android and Wear OS, compare training with sleep and daily activity, and review weekly, monthly and yearly trends. Routines, logs and reports work locally. Health Connect, Gemini and Google Drive are optional. The interface supports English and Brazilian Portuguese.
 
-[Download 1.7.0](https://github.com/Martinezjpo-git/rep-reactor/releases/tag/v1.7.0) · [Changelog](CHANGELOG.md) · [Signing instructions](release/README.txt) · [Play checklist](release/PLAY.md) · [Privacy policy draft](release/PRIVACY.md)
+[Download 1.7.1](https://github.com/Martinezjpo-git/rep-reactor/releases/tag/v1.7.1) · [Changelog](CHANGELOG.md) · [Signing instructions](release/README.txt) · [Play checklist](release/PLAY.md) · [Privacy policy draft](release/PRIVACY.md)
 
 ## Choose a build
 
-This is the **final 1.7.0 release**. Back up your workout history as JSON before installing. The signed APKs in `releases/v1.7.0/` target Android 16 (API 36) and share the same `com.repreactor.app` signing identity across phone and Wear OS for pairing.
+This is the **final 1.7.1 release**. Back up your workout history as JSON before installing. The signed APKs target Android 16 (API 36) and share the same `com.repreactor.app` signing identity across phone and Wear OS for pairing.
 
-| Goal | Files in `releases/v1.7.0/` | What to do |
+| Goal | Files | What to do |
 | --- | --- | --- |
-| Install on your phone | [`rep-reactor-1.7.apk`](releases/v1.7.0/rep-reactor-1.7.apk) | Final signed Android phone app (`com.repreactor.app`, v1.7.0). Back up your workout history as JSON before replacing an older install signed with a different key. |
+| Install on your phone | [`rep-reactor-1.7.1.apk`](releases/v1.7.1/rep-reactor-1.7.1.apk) | Final signed Android phone app (`com.repreactor.app`, v1.7.1). Updates `1.7.0` in place without losing data. |
 | Install the watch companion | [`rep-reactor-1.7-watch-installer.apk`](releases/v1.7.0/rep-reactor-1.7-watch-installer.apk) | Install the helper on your phone and follow [watch pairing](#watch-installation-from-your-phone). The standalone [`rep-reactor-1.7-wear.apk`](releases/v1.7.0/rep-reactor-1.7-wear.apk) is for direct watch sideloading only. |
-| Verify downloads | [`SHA256SUMS.txt`](releases/v1.7.0/SHA256SUMS.txt) | Compare file hashes and confirm the shared `com.repreactor.app` signing certificate across phone and watch APKs. |
+| Verify downloads | [`SHA256SUMS.txt`](releases/v1.7.1/SHA256SUMS.txt) | Compare file hashes and confirm the shared `com.repreactor.app` signing certificate across phone and watch APKs. |
 | Prepare Play uploads | `release/` signing scripts | Follow [Play checklist](release/PLAY.md) with a dedicated RSA upload key. |
 
 Check downloads against [`releases/v1.7.0/SHA256SUMS.txt`](releases/v1.7.0/SHA256SUMS.txt) using `sha256sum`, `shasum -a 256` or PowerShell `Get-FileHash`. The historical archive in `artifacts/original/` retains versions `1.0.1` and `1.5.0` for reference.

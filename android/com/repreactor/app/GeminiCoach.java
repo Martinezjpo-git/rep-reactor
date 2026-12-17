@@ -79,9 +79,10 @@ final class GeminiCoach {
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            String token=key.getText().toString().trim(),name=model.getText().toString().trim();
+            String token=key.getText().toString().replaceAll("[\\s\\u200B-\\u200D\\uFEFF]","");
+            String name=model.getText().toString().trim();
             if(!name.matches("gemini-[a-zA-Z0-9._-]{1,80}")){model.setError("gemini-…");return;}
-            if(!(token.isEmpty()&&!model().isEmpty())&&!token.matches("[A-Za-z0-9_-]{16,256}")){
+            if(!(token.isEmpty()&&!model().isEmpty())&&!token.matches("[!-~]{16,512}")){
                 key.setError(local("Check API key","Verifique a chave"));return;
             }
             try {
