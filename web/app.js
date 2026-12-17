@@ -7,13 +7,13 @@ const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 let nativeNight=window.NativeReactor?.systemDark?.();
 let appliedAppearance;
 function applyAppearance(){
- const mode=db.settings.theme||'dark';
+ const mode=db.settings.theme||'system';
  const dark=mode==='system'?(nativeNight??systemTheme.matches):mode==='dark';
  const key=dark+'|'+(db.settings.language||'en');
  if(key===appliedAppearance)return;
  appliedAppearance=key;
  document.documentElement.dataset.theme=dark?'dark':'light';
- document.querySelector('meta[name="theme-color"]').content=dark?'#100c16':'#fbf7fc';
+ document.querySelector('meta[name="theme-color"]').content=dark?'#100c16':'#f7f8fc';
  setLanguage(db.settings.language);
  window.NativeReactor?.setAppearance?.(dark,language);
 }
@@ -195,8 +195,20 @@ function toast(message){
  item.textContent=message;item.classList.add('show');clearTimeout(toastTimeout);
  toastTimeout=setTimeout(()=>item.classList.remove('show'),3000);
 }
-function screen(page, keep=false){
+const navStack=[];
+function tabIndex(page){
+ const t={reviews:'insights',routine:'train',library:'train',work:'train',report:'history',settings:'today'}[page]||page;
+ return tabs.findIndex(x=>x[0]===t);
+}
+function screen(page, keep=false, fromBack=false){
  if(ui.page!=='work' || page!=='work')ui.editSession=null;
+ const prev=ui.page;
+ if(!fromBack&&prev&&prev!==page){
+  if(navStack[navStack.length-1]!==prev)navStack.push(prev);
+  if(navStack.length>20)navStack.shift();
+ }
+ const oldIdx=tabIndex(prev),newIdx=tabIndex(page);
+ ui.slide=oldIdx>=0&&newIdx>=0&&oldIdx!==newIdx?(newIdx>oldIdx?'left':'right'):'';
  ui.page=page;
  render();
  if(!keep)$('main').scrollTop=0;
@@ -238,6 +250,8 @@ function render(){
  main.dataset.page=ui.page;
  main.classList.toggle('focused',ui.page==='work'&&!!active()?.entries.some(e=>e.id===active().focusId));
  main.classList.toggle('steady',ui.page==='work'&&!!active()?.before&&active().before<=3);
+ main.classList.remove('slide-left','slide-right');
+ if(ui.slide){void main.offsetWidth;main.classList.add('slide-'+ui.slide);ui.slide='';}
  main.innerHTML=renderer();
  updateClock();
 }
@@ -246,6 +260,38 @@ function weekSessions(offset=0){
  start.setDate(start.getDate()+offset*7);
  const from=R.todayKey(start), to=R.todayKey(R.shiftDate(start,6));
  return {start,from,to,list:db.sessions.filter(item=>item.date>=from&&item.date<=to)};
+}
+function motivationCard(){
+ const {start,list}=weekSessions();
+ const plans=plannedWeek(start).filter(p=>p.routine).length;
+ const goal=Math.max(1,plans||4);
+ const done=list.length;
+ const pct=Math.min(100,Math.round(100*done/goal));
+ const totalSessions=db.sessions.length;
+ const totalKg=db.sessions.reduce((sum,s)=>sum+R.volume(s),0);
+ const totalPrs=db.sessions.reduce((sum,s)=>sum+R.records(db,s,tr,exerciseName,fmt).length,0);
+ let streak=0;
+ for(let w=0;w<26;w++){
+  if(weekSessions(-w).list.length>0)streak++;
+  else if(w>0)break;
+ }
+ const trophies=[];
+ if(totalSessions>=1)trophies.push([bilingual('First Lift','1º Treino'),'good']);
+ if(totalSessions>=10)trophies.push([bilingual('10 Workouts','10 Treinos'),'cyan']);
+ if(totalSessions>=25)trophies.push([bilingual('25 Club','Clube 25'),'pink']);
+ if(totalSessions>=50)trophies.push([bilingual('50 Veteran','Veterano 50'),'good']);
+ if(totalKg>=10000)trophies.push([bilingual('10t Lifted','10t Movidas'),'cyan']);
+ if(totalKg>=50000)trophies.push([bilingual('50t Titan','Titã 50t'),'pink']);
+ if(totalKg>=100000)trophies.push([bilingual('100t Legend','Lenda 100t'),'good']);
+ if(totalPrs>=3)trophies.push([bilingual(totalPrs+' PRs',totalPrs+' Recordes'),'pink']);
+ if(streak>=3)trophies.push([bilingual(streak+'w Streak',streak+' sem. seguidas'),'good']);
+ const msg=done>=goal?bilingual('Weekly goal smashed! Keep the momentum going.','Meta semanal batida! Continue nesse ritmo.')
+  :bilingual((goal-done)+' more workout'+(goal-done===1?'':'s')+' to hit your weekly goal.','Falta'+(goal-done===1?' ':'m ')+(goal-done)+' treino'+(goal-done===1?'':'s')+' para bater sua meta semanal.');
+ return '<div class="card stack motivation-card"><div class="between"><h3>'+icon('trophy')+' '+bilingual('Goals & Trophies','Metas e Troféus')+'</h3>'+
+  (streak?'<span class="tag good">🔥 '+streak+'w</span>':'')+'</div>'+
+  '<div class="tight"><div class="between"><small>'+bilingual('Weekly goal','Meta semanal')+'</small><strong>'+done+' / '+goal+'</strong></div>'+
+  '<progress max="'+goal+'" value="'+Math.min(done,goal)+'"></progress><small>'+esc(msg)+'</small></div>'+
+  (trophies.length?'<div class="trophy-row">'+trophies.map(([label,tone])=>'<span class="trophy-pill '+tone+'">'+icon('trophy')+' '+esc(label)+'</span>').join('')+'</div>':'<small>'+bilingual('Log workouts and hit personal bests to unlock trophies.','Registre treinos e bata recordes para desbloquear troféus.')+'</small>')+'</div>';
 }
 function today(){
  const now=new Date();
@@ -272,6 +318,7 @@ function today(){
  return heading(now.toLocaleDateString(locale(),{weekday:'long',month:'long',day:'numeric'}),tr("Ready to lift?"))+
  '<div class="hero">'+heroArt+'<div class="hero-copy"><span class="over">'+hairline+'</span><h2>'+esc(heroName)+'</h2><p>'+esc(heroText)+'</p>'+heroButton+'</div></div>'+
  bodyBatteryCard()+
+ motivationCard()+
  healthHub()+dailyDashboard()+section(tr("Training week"),button(tr("Calendar"),'calendar-date',null,'calendar','ghost'))+'<div class="week">'+week+'</div>'+
  section(tr("This week"),button(tr("Progress"),'nav','insights','chart','ghost'))+'<div class="metrics">'+metric('calendar',tr("Lifting sessions"),list.length)+metric('stack',tr("Working sets"),doneSets)+metric('dumbbell',tr("Total load"),fmt(kg)+' kg')+'</div>'+
  section(tr("Quick actions"))+'<div class="tight">'+(last?tile('bolt',tr("Last Reactor Report"),dayLabel(last.date)+' · '+fmt(R.volume(last))+' kg','report',last.id,'pink'):'')+tile('person',tr("Exercise library"),db.exercises.length+tr(" exercises · Add your own"),'nav','library')+tile('run',tr("Log cardio"),tr("Keep it alongside your lifting"),'cardio',null,'cyan')+'</div>';
@@ -294,6 +341,7 @@ function train(){
  (db.draft?'<div class="card violet between"><div><h3>'+tr('Workout in progress')+'</h3><small>'+esc(sessionLabel(db.draft))+'</small></div>'+
  button(tr('Resume'),'resume',null,'bolt','primary')+'</div>':'')+
  aiCue('train')+
+ trainFeedbackCard()+
  section(tr('Your routines'),button(tr('Freestyle'),'start','Free','plus','ghost'))+
  '<div class="stack">'+(activeRoutines().map(card).join('')||empty('dumbbell',tr('No active routines'),tr('Create or restore a routine to add it to your plan.')))+'</div>'+
  (archived.length?'<details class="card"><summary>'+tr('Archived routines')+'</summary><div class="stack">'+archived.map(card).join('')+'</div></details>':'')+
@@ -632,26 +680,63 @@ function liftChart(){
 function report(){
  const s=session(ui.detail);
  if(!s)return historyPage();
- const kg=R.volume(s), comparison=R.compare(kg,ui.comparison);
+ const kg=R.volume(s);
+ const dailySeed=[...String(s.date||'')].reduce((a,c)=>a*31+c.charCodeAt(0),7);
+ const comparison=R.compare(kg,dailySeed);
  const records=R.records(db,s,tr,exerciseName,fmt);
  const minutes=Math.max(0,Math.floor((s.ended-s.started)/60000));
  const duration=minutes?minutes+' min':'<1 min';
+ const match=linkedSession(s,matchesFor(s));
+ const prevSame=db.sessions.filter(x=>x.id!==s.id&&x.ended<s.ended&&x.routineId===s.routineId).sort((a,b)=>b.ended-a.ended)[0];
+ const volDelta=prevSame&&R.volume(prevSame)>0?Math.round(100*(kg/R.volume(prevSame)-1)):null;
+ const samples=match
+  ?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=match.time-15000&&h.time<=match.time+match.value*60000+15000)
+  :db.health.filter(h=>h.type==='heart-window'&&h.time>=s.started-15000&&h.time<=s.ended+15000);
+ const overviewCard='<div class="card stack workout-overview"><div class="between"><h3>'+bilingual('Workout overview','Resumo do treino')+'</h3>'+
+  (volDelta!=null?'<span class="tag '+(volDelta>=0?'good':'pink')+'">'+(volDelta>=0?'+':'')+volDelta+'% '+bilingual('vs last','vs anterior')+'</span>':'')+'</div>'+
+  (match?'<div class="row"><span class="tag cyan">♥ '+bilingual('Avg','Méd')+' '+displayStat(rounded(match.avgBpm),'bpm')+'</span>'+
+   (match.maxBpm?'<span class="tag pink">'+bilingual('Peak','Pico')+' '+match.maxBpm+' bpm</span>':'')+
+   (match.active?'<span class="tag good">'+fmt(Math.round(match.active))+' kcal</span>':'')+
+   '<small>'+esc(match.label||match.category)+'</small></div>':'<small>'+bilingual('Link a Samsung Health exercise below to merge HR & calories automatically.','Vincule um exercício do Samsung Health abaixo para mesclar FC e calorias.')+'</small>')+
+  '<p>'+esc(bilingual(
+   R.countSets(s)+' working sets across '+duration+(records.length?' with '+records.length+' new personal best'+(records.length>1?'s':'')+'!':'.')+(volDelta!=null?(volDelta>0?' Volume up '+volDelta+'% from your previous '+sessionLabel(s)+'.':volDelta<0?' Lighter session ('+volDelta+'% vs last) — great for recovery.':' Matched your previous volume.'):''),
+   R.countSets(s)+' séries de trabalho em '+duration+(records.length?' com '+records.length+' novo'+(records.length>1?'s':'')+' recorde'+(records.length>1?'s':'')+'!':'.')+(volDelta!=null?(volDelta>0?' Volume +'+volDelta+'% em relação ao último '+sessionLabel(s)+'.':volDelta<0?' Sessão mais leve ('+volDelta+'% vs anterior).':' Mesmo volume da sessão anterior.'):'')
+  ))+'</p></div>';
+ let prevSetEnd=s.started;
+ const logCards=s.entries.filter(e=>e.sets.some(t=>t.done)).map(e=>{
+  const setRows=e.sets.filter(t=>t.done).map(t=>{
+   const pulse=setMatchedPulse(s,e,t,samples,prevSetEnd);
+   if(t.ended||t.loggedAt)prevSetEnd=t.ended||t.loggedAt;
+   const eff=t.warm?null:estimateSetEffort(s,e,t,pulse);
+   return '<small>'+esc(t.warm?tr("Warm-up · "):'')+esc(R.isWeighted(e.exercise.mode)||e.exercise.mode==='assisted'?t.kg+' kg × ':'')+esc(t.reps+' '+(e.exercise.mode==='timed'?tr('sec'):tr('reps')))+
+    (t.rir!==''?' · '+esc(t.rir)+' RIR':(eff?.inferred?' · '+esc(eff.label):''))+
+    (pulse?' · ♥ '+fmt(pulse.mean)+(pulse.peak?' / '+fmt(pulse.peak):'')+' bpm':'')+
+    (t.failed?tr(" · Missed rep"):'')+'</small>';
+  }).join('');
+  return '<div class="card tight"><h3>'+esc(exerciseName(e.exercise))+'</h3>'+setRows+(e.note?'<small class="wrap">'+esc(e.note)+'</small>':'')+'</div>';
+ }).join('');
  return heading(dayLabel(s.date),tr("Reactor Report"),sessionLabel(s))+
- '<div class="card report-art stack"><div>'+icon('bolt')+'</div><div class="big-number">'+esc(fmt(kg))+" kg</div><small>"+tr("Total logged load")+"</small>"+
- (comparison?"<h3>"+tr("About")+" "+esc(comparisonLabel(comparison))+"</h3><small>"+tr("Approximate comparison ·")+" "+esc(tr('{0} kg each',fmt(comparison.mass)))+'</small>'+(comparison.another?button(tr("Try another comparison"),'compare',null,'refresh','ghost'):''):'')+'</div>'+
+ '<div class="card report-art stack">'+(comparison?animalDoodle(comparison.name):'<div>'+icon('bolt')+'</div>')+'<div class="big-number">'+esc(fmt(kg))+" kg</div><small>"+tr("Total logged load")+"</small>"+
+ (comparison?"<h3>"+tr("About")+" "+esc(comparisonLabel(comparison))+"</h3><small>"+tr("Approximate comparison ·")+" "+esc(tr('{0} kg each',fmt(comparison.mass)))+'</small>':'')+'</div>'+
  '<div class="metrics" style="margin-top:10px">'+metric('stack',tr("Working sets"),R.countSets(s))+metric('timer',tr("Duration"),duration)+metric('trophy',tr("New records"),records.length)+'</div>'+
+ overviewCard+
  (s.before||s.after||s.note?"<div class=\"card tight\" style=\"margin-top:10px\"><h3>"+tr("Workout check-in")+"</h3><small>"+esc(tr('Energy {0} before · {1} after',s.before??'—',s.after??'—'))+'</small>'+(s.note?'<p class="wrap">'+esc(s.note)+'</p>':'')+'</div>':'')+
  (records.length?section(tr("Personal records"))+'<div class="stack">'+records.map(pr=>'<div class="card row nowrap"><span class="tile-icon pink">'+icon('trophy')+'</span><span><h3>'+esc(pr.name)+'</h3><small>'+esc(pr.detail)+'</small></span></div>').join('')+'</div>':'')+
  calorieReport(s)+liftPulse(s)+mobility(s,true)+watchSummary(s)+section(tr("Muscles worked"))+bodyPanel(R.regions([s],exerciseName),false,true)+section(tr("Effort by region"))+effortPanel(R.regions([s],exerciseName))+
- section(tr("Workout log"),button(tr("Edit"),'edit-session',s.id,'edit','ghost'))+'<div class="stack">'+s.entries.filter(e=>e.sets.some(t=>t.done)).map(e=>'<div class="card tight"><h3>'+esc(exerciseName(e.exercise))+'</h3>'+
- e.sets.filter(t=>t.done).map(t=>'<small>'+esc(t.warm?tr("Warm-up · "):'')+esc(R.isWeighted(e.exercise.mode)||e.exercise.mode==='assisted'?t.kg+' kg × ':'')+esc(t.reps+' '+(e.exercise.mode==='timed'?tr('sec'):tr('reps')))+(t.rir!==''?' · '+esc(t.rir)+' RIR':'')+(t.watchPulse?' · ♥ '+fmt(t.watchPulse.mean)+' / '+fmt(t.watchPulse.peak)+' bpm':'')+(t.failed?tr(" · Missed rep"):'')+'</small>').join('')+(e.note?'<small class="wrap">'+esc(e.note)+'</small>':'')+'</div>').join('')+
+ section(tr("Workout log"),button(tr("Edit"),'edit-session',s.id,'edit','ghost'))+'<div class="stack">'+logCards+
  button(tr("Delete workout"),'delete-session-confirm',s.id,'','warn')+'</div>';
 }
 function historyPage(){
  const all=[...db.sessions.map(item=>({...item,type:'lift'})),...db.cardio.map(item=>({...item,type:'cardio'}))].sort((a,b)=>b.date.localeCompare(a.date)||(b.ended||0)-(a.ended||0));
  return heading(tr("Training log"),tr("History"),tr("Open a session to review or correct what you logged."))+
- '<div class="stack">'+(all.length?all.map(item=>item.type==='lift'?tile('dumbbell',sessionLabel(item),dayLabel(item.date)+' · '+fmt(R.volume(item))+' kg · '+R.countSets(item)+tr(" working sets"),'report',item.id,'pink'):
- tile('run',item.activity,dayLabel(item.date)+' · '+item.minutes+tr(" min · Cardio"),'cardio',item.id,'cyan')).join(''):empty('history',tr("Your log is empty"),tr("Finish a workout or log cardio to start your history."),button(tr("Go to Train"),'nav','train','dumbbell','tonal')))+ '</div>';
+ '<div class="stack">'+(all.length?all.map(item=>{
+  if(item.type==='lift'){
+   const m=linkedSession(item,matchesFor(item));
+   const linkedMeta=m?(' · ♥ '+(m.avgBpm?Math.round(m.avgBpm)+' bpm':'')+(m.active?' · '+Math.round(m.active)+' kcal':'')+' ('+(m.label||m.category)+')'):'';
+   return tile('dumbbell',sessionLabel(item),dayLabel(item.date)+' · '+fmt(R.volume(item))+' kg · '+R.countSets(item)+tr(" working sets")+linkedMeta,'report',item.id,'pink');
+  }
+  return tile('run',item.activity,dayLabel(item.date)+' · '+item.minutes+tr(" min · Cardio"),'cardio',item.id,'cyan');
+ }).join(''):empty('history',tr("Your log is empty"),tr("Finish a workout or log cardio to start your history."),button(tr("Go to Train"),'nav','train','dumbbell','tonal')))+ '</div>';
 }
 function cardioDialog(id){
  const item=db.cardio.find(x=>x.id===id);
@@ -788,7 +873,7 @@ function settings(){
  button(tr("Export backup"),'backup',null,'download','tonal full')+button(tr("Export sets as CSV"),'csv',null,'download','tonal full')+button(tr("Restore backup"),'restore',null,'history','ghost full')+'</div>'+
  (window.NativeReactor?.privacy?tile('spark',bilingual('Privacy and health data','Privacidade e dados de saúde'),bilingual('Permissions, sharing and deletion','Permissões, compartilhamento e exclusão'),'privacy',null):'')+
  tile('photo',tr('Image credits'),tr('Credits for resized demonstration photos and their licenses.'),'image-credits',null)+
- '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 1.8.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 1.8.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
+ '<div class="card tight"><h3>Rep Reactor</h3><small>'+bilingual('Version 2.0.0 · Health Connect is read-only. Gemini and Drive exports are optional.','Versão 2.0.0 · Health Connect somente leitura. Gemini e Drive são opcionais.')+'</small></div></div>';
 }
 function targetsDialog(){
  modal(tr("Weekly muscle targets"),form('targets',"<p class=\"muted\">"+tr("Targets use direct working sets. Set a region to zero to skip its weekly target.")+"</p><div class=\"form-grid\">"+R.REGIONS.map((r,i)=>field(tr(r),number('target-'+i,db.settings.targets[r],0,100,1,true))).join('')+'</div>'));
@@ -1277,10 +1362,16 @@ document.addEventListener('drop',event=>{
 document.addEventListener('dragend',()=>{dragSlot=null;});
 window.reactorBack=()=>{
  if($('dialog').open){close();return true;}
- const parent={reviews:'insights',routine:'train',library:'train',work:ui.editSession?'report':'train',report:'history',settings:'today'};
- if(ui.page==='today')return false;
- screen(parent[ui.page]||'today');
- return true;
+ if(navStack.length){
+  const prev=navStack.pop();
+  screen(prev,false,true);
+  return true;
+ }
+ if(ui.page!=='today'){
+  screen('today',false,true);
+  return true;
+ }
+ return false;
 };
 render();
 syncAlerts();

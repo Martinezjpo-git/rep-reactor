@@ -22,14 +22,25 @@ function dailyStats(date,rows,lifts){
  const pulse=byType('pulseHour'),movement=byType('hour');
  const peak=movement.slice().sort((a,b)=>b.value-a.value)[0];
  const sleep=byType('sleep');
+ const restingRows=byType('resting'),derivedResting=byType('restingDerived');
+ const restingVal=restingRows.length?average(restingRows.map(x=>x.value)):(derivedResting.length?average(derivedResting.map(x=>x.value)):undefined);
+ const sleepHrvRows=byType('sleepHrv');
  const stats={date,stress:db.measurements?.[date]?.stress,sleepHours:rounded(total('sleep')/60),steps:total('steps'),distanceKm:total('distance'),
-  restingBpm:total('resting'),meanHourlyBpm:average(pulse.map(x=>x.value)),
+  restingBpm:restingVal,restingSource:restingRows.length?'direct':(derivedResting.length?'sleep-hr':undefined),
+  meanHourlyBpm:average(pulse.map(x=>x.value)),
   peakStepHour:peak?new Date(peak.time).getHours():undefined,
   activeHours:movement.length?movement.filter(x=>x.value>=250).length:undefined,
   workingSets:sumBy(lifts,R.countSets),loadKg:rounded(sumBy(lifts,R.volume))};
- if(sleep.length&&sleep.every(x=>x.interval>0))
-  stats.sleepEfficiencyPct=rounded(100*total('sleep')/sumBy(sleep,x=>x.interval));
+ if(sleep.length){
+  const mainSleep=sleep.slice().sort((a,b)=>b.value-a.value)[0];
+  if(sleep.every(x=>x.interval>0))stats.sleepEfficiencyPct=rounded(100*total('sleep')/sumBy(sleep,x=>x.interval));
+  if((mainSleep.deepMin||mainSleep.remMin||mainSleep.lightMin)){
+   stats.sleepStages={deepMin:mainSleep.deepMin||0,remMin:mainSleep.remMin||0,lightMin:mainSleep.lightMin||0,awakeMin:mainSleep.awakeMin||0,start:mainSleep.start,end:mainSleep.time};
+  }
+ }
  for(const id of Object.keys(healthExtra))stats[id]=total(id);
+ if(sleepHrvRows.length){stats.sleepHrv=average(sleepHrvRows.map(x=>x.value));stats.hrv=stats.sleepHrv;}
+ else{const hrvRows=byType('hrv');if(hrvRows.length)stats.hrv=average(hrvRows.map(x=>x.value));}
  const meals=byType('meal');
  if(meals.length)for(const [key,field] of Object.entries({nutrition:'kcal',protein:'protein',carbs:'carbs',fatGrams:'fatGrams',fiber:'fiber',sugar:'sugar',sodiumMg:'sodiumMg'})){
   const recorded=meals.filter(m=>Number.isFinite(m[field]));
@@ -88,9 +99,15 @@ function personalNotes(days){
 function dailyDashboard(){
  const days=recentDays(),today=days[0];
  const latest=db.settings.healthSync;
+ const recentRhr=today.restingBpm??days.slice(1,4).find(d=>Number.isFinite(d.restingBpm))?.restingBpm;
+ const recentHrv=today.hrv??days.slice(1,4).find(d=>Number.isFinite(d.hrv))?.hrv;
+ const macros=Number.isFinite(today.nutrition)||Number.isFinite(today.protein)
+  ?'<div class="macro-strip"><small>'+bilingual('Today\'s fuel','Alimentação hoje')+': <strong>'+displayStat(today.nutrition,'kcal')+'</strong> · P '+displayStat(today.protein,'g')+' · C '+displayStat(today.carbs,'g')+' · F '+displayStat(today.fatGrams,'g')+'</small></div>':'';
  return section(bilingual('Daily snapshot','Resumo diário'),button('Health Connect','health',null,'heart','ghost'))+
  '<div class="card stack daily"><div class="metrics">'+metric('moon',tr('Sleep'),displayStat(today.sleepHours,'h'))+
- metric('footprints',tr('Steps'),displayStat(today.steps))+metric('heart',tr('Resting heart rate'),displayStat(today.restingBpm,'bpm'))+'</div>'+
+ metric('footprints',tr('Steps'),displayStat(today.steps))+metric('heart',tr('Resting heart rate'),displayStat(recentRhr,'bpm'))+'</div>'+
+ (Number.isFinite(recentHrv)?'<small>'+bilingual('Sleep HRV','VFC no sono')+': <strong>'+fmt(recentHrv)+' ms</strong>'+(today.restingSource==='sleep-hr'?bilingual(' · RHR from sleep HR',' · FC repouso do sono'):'')+'</small>':'')+
+ macros+
  '<small>'+bilingual('Last import','Última importação')+' · '+(Number.isFinite(latest)?dayLabel(R.todayKey(new Date(latest)))+' '+timeLabel(latest):'—')+'</small>'+
  personalNotes(days).map(n=>'<p>'+esc(n)+'</p>').join('')+
  '<div class="row">'+button(bilingual('View daily report','Relatório diário'),'daily',null,'activity','tonal')+button('Gemini','coach',null,'spark','ghost')+'</div></div>';
@@ -106,7 +123,9 @@ function separatedActivities(rows){
  return seen.sort((a,b)=>b.time-a.time);
 }
 function cardioSummary(row){
- return {date:row.date,activity:row.category&&row.category!=='Exercise session'?row.category:row.label||row.activity||'Exercise',
+ const endMs=(row.time||row.ended||0)+(row.value?row.value*60000:0);
+ return {date:row.date,hoursAgo:endMs?rounded(Math.max(0,(Date.now()-endMs)/3600000)):undefined,
+  activity:row.category&&row.category!=='Exercise session'?row.category:row.label||row.activity||'Exercise',
   minutes:rounded(row.value??row.minutes),km:rounded(Number(row.distance)||undefined),steps:row.steps,
   meanBpm:rounded(row.avgBpm||Number(row.bpm)||undefined),peakBpm:row.maxBpm,activeKcal:rounded(row.active),effort:row.effort||undefined};
 }
@@ -146,27 +165,76 @@ function dailyReport(offset=0){
  button('Gemini','coach',null,'spark','tonal')+'</div>');
 }
 
+function setMatchedPulse(s,e,t,samples,prevEnd){
+ if(t.watchPulse)return {mean:rounded(t.watchPulse.mean),peak:t.watchPulse.peak,source:'watch'};
+ const end=t.ended||t.loggedAt;
+ if(!end||!samples.length)return null;
+ const start=Math.max(prevEnd||s.started,t.started||end-75000);
+ const pts=samples.filter(h=>h.time>=start-10000&&h.time<=end+10000);
+ if(!pts.length)return null;
+ return {mean:average(pts.map(x=>x.value)),peak:Math.round(Math.max(...pts.map(x=>x.value))),source:'samsung'};
+}
+function estimateSetEffort(s,e,t,pulse){
+ if(t.failed)return {level:5,label:bilingual('Max / Failed','Máximo / Falha'),inferred:false};
+ if(t.rir!==''&&t.rir!=null){
+  const r=Number(t.rir);
+  if(r===0)return {level:5,label:'0 RIR',inferred:false};
+  if(r===1)return {level:4,label:'1 RIR',inferred:false};
+  if(r===2)return {level:3,label:'2 RIR',inferred:false};
+  return {level:2,label:r+' RIR',inferred:false};
+ }
+ let score=3,signals=0;
+ const age=db.settings.age||30,maxHr=208-0.7*age;
+ if(pulse?.peak||pulse?.mean){
+  const pct=(pulse.peak||pulse.mean)/maxHr;
+  score=pct>=0.85?5:pct>=0.75?4:pct>=0.65?3:2;
+  signals++;
+ }
+ const prev=db.sessions.filter(x=>x.id!==s.id&&x.ended<s.ended).flatMap(x=>x.entries).filter(x=>x.exercise.id===e.exercise.id).flatMap(x=>R.working(x)).map(x=>Number(x.kg)).filter(n=>n>0);
+ const kg=Number(t.kg);
+ if(kg>0&&prev.length){
+  const best=Math.max(...prev);
+  const ratio=kg/best;
+  const wScore=ratio>=1.02?5:ratio>=0.95?4:ratio>=0.85?3:2;
+  score=signals?Math.round((score+wScore)/2):wScore;
+  signals++;
+ }
+ if(!signals)return null;
+ const labels=['','',bilingual('Light (est.)','Leve (est.)'),bilingual('Moderate (est.)','Moderado (est.)'),bilingual('Hard (est.)','Intenso (est.)'),bilingual('Max effort (est.)','Esforço máx (est.)')];
+ return {level:score,label:labels[score]||'',inferred:true};
+}
 function liftSummary(s){
  const match=linkedSession(s,matchesFor(s));
- const samples=match?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=match.time&&h.time<match.time+match.value*60000):[];
+ const samples=match
+  ?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=match.time-15000&&h.time<=match.time+match.value*60000+15000)
+  :db.health.filter(h=>h.type==='heart-window'&&h.time>=s.started-15000&&h.time<=s.ended+15000);
  const windows=new Map();
+ const setMetrics=new Map();
  let last=s.started;
  for(const {e,t,end} of s.entries.flatMap(e=>e.sets.filter(t=>t.done&&(t.ended||t.loggedAt)).map(t=>({e,t,end:t.ended||t.loggedAt}))).sort((a,b)=>a.end-b.end)){
-  const start=Math.max(last,t.started||end-90000);
+  const pulse=setMatchedPulse(s,e,t,samples,last);
   last=end;
   if(t.warm)continue;
-  if(t.watchPulse){const list=windows.get(e)||[];list.push(t.watchPulse.mean);windows.set(e,list);continue;}
-  const points=samples.filter(h=>h.time>=start&&h.time<end&&h.time<s.ended);
-  if(points.length<2)continue;
-  const series=windows.get(e)||[];
-  series.push(...points.map(h=>h.value));windows.set(e,series);
+  if(pulse){
+   const list=windows.get(e)||[];list.push(pulse.mean);windows.set(e,list);
+   setMetrics.set(t,{pulse,effort:estimateSetEffort(s,e,t,pulse)});
+  }else{
+   const eff=estimateSetEffort(s,e,t,null);
+   if(eff)setMetrics.set(t,{pulse:null,effort:eff});
+  }
  }
- return {date:s.date,minutes:rounded((s.ended-s.started)/60000),energyBefore:s.before,energyAfter:s.after,
+ return {date:s.date,endedAt:timeLabel(s.ended),hoursAgo:rounded(Math.max(0,(Date.now()-s.ended)/3600000)),
+  minutes:rounded((s.ended-s.started)/60000),energyBefore:s.before,energyAfter:s.after,
   totalLoadKg:rounded(R.volume(s)),watchBpm:s.watchSummary?.bpm,watchKcal:s.watchSummary?.kcal,
+  linkedWorkout:match?{label:match.label||match.category,avgBpm:rounded(match.avgBpm),maxBpm:match.maxBpm,activeKcal:rounded(match.active)}:undefined,
   lifts:s.entries.filter(e=>R.working(e).length).map(e=>({
    exercise:exerciseName(e.exercise),muscle:e.exercise.primary,mode:e.exercise.mode,
-   intervalBpm:average(windows.get(e)||[]),working:R.working(e).map(t=>({meanBpm:t.watchPulse?.mean,peakBpm:t.watchPulse?.peak,kg:t.kg===''?undefined:Number(t.kg),
-    repsOrSeconds:Number(t.reps),rir:t.rir===''?undefined:Number(t.rir),failed:t.failed||undefined}))
+   intervalBpm:average(windows.get(e)||[]),working:R.working(e).map(t=>{
+    const m=setMetrics.get(t);
+    return {meanBpm:m?.pulse?.mean,peakBpm:m?.pulse?.peak,kg:t.kg===''?undefined:Number(t.kg),
+     repsOrSeconds:Number(t.reps),rir:t.rir===''?undefined:Number(t.rir),failed:t.failed||undefined,
+     inferredEffort:m?.effort?.inferred?m.effort.label:undefined};
+   })
   }))};
 }
 function liftPulse(s){
@@ -187,14 +255,20 @@ function coachingDataset(){
  const hourly=db.health.filter(h=>h.date===R.todayKey()&&['hour','pulseHour'].includes(h.type));
  const byHour=type=>preferred(hourly.filter(h=>h.type===type)).map(h=>[new Date(h.time).getHours(),rounded(h.value)]);
  const live=localBodyBattery(days);
+ const todayMeals=preferred(db.health.filter(h=>h.date===R.todayKey()&&h.type==='meal')).sort(byTime).map(m=>({
+  time:timeLabel(m.time),name:m.label,kcal:rounded(m.kcal),proteinG:rounded(m.protein),carbsG:rounded(m.carbs),fatG:rounded(m.fatGrams),fiberG:rounded(m.fiber)
+ }));
+ const latestSleepDay=days.find(d=>d.sleepHours!=null);
  return {
-  context:{today:R.todayKey(),localHour:new Date().getHours(),partialDay:true,age:db.settings.age,
+  context:{today:R.todayKey(),localTime:timeLabel(Date.now()),localHour:new Date().getHours(),partialDay:true,age:db.settings.age,
    localBatteryEstimate:live.score,
    heightCm:db.settings.height||rounded(db.health.find(h=>h.type==='height')?.value),
    weightKg:availableWeight??db.settings.bodyMass,datedWeightsKg:dateWeights,
    energyNow:db.draft?.before,plannedRoutine:planned?routineLabel(planned):'Rest day',
    plannedMuscles:[...new Set((planned?.slots||[]).filter(slot=>slot.kind==='work').map(slot=>ex(slot.exercise)?.primary))]},
-  definitions:'Most recent 14 days. Missing values unknown. localBatteryEstimate is a heuristic 0-100 baseline. active = active kcal, nutrition = food kcal, water L, protein g, oxygen and fat %, hrv RMSSD ms, vo2 ml/kg/min, activeHours = hours with 250+ steps. Load includes warmups. Paired loads per side. Assisted kg = assistance. Interval pulse includes up to 90s before untimed logging. Session summaries may overlap daily totals or manual logs.',
+  definitions:'Most recent 14 days. Missing values unknown. localTime is current time right now; hoursAgo is how many hours ago each workout ended. localBatteryEstimate is a heuristic 0-100 baseline. active = active kcal, nutrition = food kcal, water L, protein g, oxygen and fat %, hrv/sleepHrv RMSSD ms, vo2 ml/kg/min, activeHours = hours with 250+ steps. Load includes warmups. Paired loads per side.',
+  latestSleep:latestSleepDay?{date:latestSleepDay.date,hours:latestSleepDay.sleepHours,efficiencyPct:latestSleepDay.sleepEfficiencyPct,stages:latestSleepDay.sleepStages,sleepHrvMs:latestSleepDay.sleepHrv??latestSleepDay.hrv,restingBpm:latestSleepDay.restingBpm}:undefined,
+  todayMeals:todayMeals.length?todayMeals:undefined,
   days:series,todayByLocalHour:{steps:byHour('hour'),meanBpm:byHour('pulseHour')},
   importedSessions:separatedActivities(db.health.filter(recent)).slice(0,60).map(cardioSummary),
   manualCardio:db.cardio.filter(recent).slice(-30).map(cardioSummary),
@@ -220,6 +294,7 @@ function parseCoachReply(raw){
      today:Array.isArray(o.today)?o.today.filter(x=>typeof x==='string'&&x.trim()).slice(0,3):[],
      train:typeof o.train==='string'?o.train:'',
      recovery:typeof o.recovery==='string'?o.recovery:'',
+     sleep:typeof o.sleep==='string'?o.sleep:'',
      nutrition:typeof o.nutrition==='string'?o.nutrition:'',
      habit:typeof o.habit==='string'?o.habit:''
     };
@@ -339,11 +414,12 @@ function aiCue(slot){
  const text=st.ai?.[slot];
  if(!text)return '';
  const titles={
-  train:bilingual('AI training cue','Dica de treino IA'),
+  train:bilingual('AI training feedback','Feedback de treino IA'),
   recovery:bilingual('AI recovery insight','Análise de recuperação IA'),
-  nutrition:bilingual('AI fuel & habit','Combustível e hábito IA')
+  sleep:bilingual('AI sleep evaluation','Avaliação do sono IA'),
+  nutrition:bilingual('AI fuel & macros','Combustível e macros IA')
  };
- const tone=slot==='recovery'?'cyan':slot==='nutrition'?'pink':'';
+ const tone=slot==='recovery'||slot==='sleep'?'cyan':slot==='nutrition'?'pink':'';
  return '<div class="card tight ai-cue '+tone+'"><div class="between"><span class="over">'+icon('spark')+' '+titles[slot]+'</span>'+
   '<span class="tag '+(st.score>=70?'good':st.score>=45?'cyan':'pink')+'">⚡ '+st.score+'%</span></div>'+
   '<p>'+esc(text)+'</p>'+

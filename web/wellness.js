@@ -67,13 +67,17 @@ function matchesFor(s){
   .sort((a,b)=>sessionOverlap(s,b)-sessionOverlap(s,a));
 }
 function linkedSession(s,choices){
+ if(s.healthId==='off')return;
  if(s.healthId)return choices.find(h=>h.id===s.healthId);
- if(choices.length!==1)return;
- const h=choices[0];
- if(!['Strength training','Exercise session','Exercise'].includes(h.category||h.label||'Exercise'))return;
- // A single imported session spanning two lifts needs an explicit choice.
- if(db.sessions.some(other=>other!==s&&sessionOverlap(other,h)>0))return;
- return h;
+ if(!choices.length)return;
+ const liftLike=h=>{
+  const text=((h.category||'')+' '+(h.label||'')).toLowerCase();
+  return /strength|weight|machine|lift|circuit|gym|other workout|exercise|muscul|treino|peso/.test(text);
+ };
+ const match=choices.find(liftLike)||(choices.length===1?choices[0]:null);
+ if(!match)return;
+ if(db.sessions.some(other=>other!==s&&sessionOverlap(other,match)>sessionOverlap(s,match)))return;
+ return match;
 }
 function calorieReport(s){
  const choices=matchesFor(s);
@@ -162,24 +166,54 @@ function recoveryOverview(days,lifts,manual,health,steps){
  }
  const stage=(name,detail,end,windowHours)=>{
   const elapsed=Math.max(0,(Date.now()-end)/3600000);
-  const phase=elapsed>=windowHours?bilingual('Reassess','Reavalie'):elapsed<windowHours/3?bilingual('Rest','Descanse'):bilingual('Easy movement','Movimento leve');
-  return '<div class="tight"><div class="between"><strong>'+esc(name)+'</strong><small>'+esc(detail)+'</small></div>'+
-   '<progress max="'+windowHours+'" value="'+Math.min(elapsed,windowHours)+'"></progress><small>'+phase+' · '+Math.floor(elapsed)+' h / ~'+windowHours+' h</small></div>';
+  const remain=Math.max(0,Math.ceil(windowHours-elapsed));
+  const ready=remain===0;
+  const badge=ready?'<span class="tag good">'+bilingual('Ready','Pronto')+'</span>':(elapsed>=windowHours*0.5?'<span class="tag cyan">'+bilingual('Light OK','Leve OK')+'</span>':'<span class="tag pink">'+bilingual('Recovering','Recuperando')+'</span>');
+  const note=ready?bilingual('Ready for your next session','Pronto para o próximo treino'):bilingual('Rest ~'+remain+' h more before next heavy session','Descanse ~'+remain+' h antes do próximo treino pesado');
+  return '<div class="tight"><div class="between"><strong>'+esc(name)+'</strong>'+badge+'</div>'+
+   '<progress max="'+windowHours+'" value="'+Math.min(elapsed,windowHours)+'"></progress><small>'+esc(note)+' · '+esc(detail)+'</small></div>';
  };
  const peaks=days.map(date=>{
   const peak=hours.filter(h=>h.date===date).sort((a,b)=>b.value-a.value)[0];
   return '<div class="between"><small>'+esc(dayLabel(date,{weekday:'short'}))+'</small><strong>'+(peak?timeLabel(peak.time)+' · '+fmt(peak.value)+' '+tr('steps'):'—')+'</strong></div>';
  }).join('');
  const stepsAvailable=steps.some(p=>p.value!==null);
+ const sleepCard=()=>{
+  const allSleep=preferred(health.filter(x=>x.type==='sleep')).sort(byTime);
+  const night=allSleep.at(-1);
+  if(!night)return '';
+  const totalMin=Math.round(night.value||0);
+  const deep=night.deepMin||0,rem=night.remMin||0,light=night.lightMin||0,awake=night.awakeMin||0;
+  const stageSum=deep+rem+light+awake;
+  const eff=night.interval>0?Math.round(night.value/night.interval*100):null;
+  const hrvRow=preferred(health.filter(x=>x.date===night.date&&(x.type==='sleepHrv'||x.type==='hrv'))).at(-1);
+  const rhrRow=preferred(health.filter(x=>x.date===night.date&&(x.type==='resting'||x.type==='restingDerived'))).at(-1);
+  const bar=stageSum>0?'<div class="sleep-bar" role="img" aria-label="Sleep stages">'+
+   (deep?'<span class="st-deep" style="flex:'+deep+'"></span>':'')+
+   (rem?'<span class="st-rem" style="flex:'+rem+'"></span>':'')+
+   (light?'<span class="st-light" style="flex:'+light+'"></span>':'')+
+   (awake?'<span class="st-awake" style="flex:'+awake+'"></span>':'')+
+   '</div><div class="legend">'+
+   '<span><i class="dot" style="background:var(--purple)"></i>'+bilingual('Deep','Profundo')+' '+deep+'m ('+Math.round(100*deep/stageSum)+'%)</span>'+
+   '<span><i class="dot" style="background:var(--cyan)"></i>REM '+rem+'m ('+Math.round(100*rem/stageSum)+'%)</span>'+
+   '<span><i class="dot" style="background:var(--pink)"></i>'+bilingual('Light','Leve')+' '+light+'m ('+Math.round(100*light/stageSum)+'%)</span>'+
+   '<span><i class="dot" style="background:var(--orange)"></i>'+bilingual('Awake','Acordado')+' '+awake+'m</span></div>':'';
+  return '<div class="card stack sleep-arch"><div class="between"><strong>'+icon('bed-double')+' '+bilingual('Sleep breakdown','Análise do sono')+' · '+dayLabel(night.date)+'</strong>'+(eff!=null?'<span class="tag good">'+eff+'% '+bilingual('eff.','efic.')+'</span>':'')+'</div>'+
+   '<div class="between"><h2>'+fmt(rounded(totalMin/60))+' h</h2><small>'+(night.start?timeLabel(night.start)+' → '+timeLabel(night.time):'')+'</small></div>'+
+   bar+
+   '<div class="row">'+(rhrRow?'<span class="tag cyan">♥ '+bilingual('Sleep RHR','FC sono')+' '+Math.round(rhrRow.value)+' bpm</span>':'')+
+   (hrvRow?'<span class="tag pink">'+bilingual('Sleep HRV','VFC sono')+' '+Math.round(hrvRow.value)+' ms</span>':'')+'</div>'+
+   (typeof aiCue==='function'?aiCue('sleep'):'')+'</div>';
+ };
  return '<div class="stack">'+
  '<div class="metrics">'+metric('dumbbell',tr('Logged load'),fmt(sumBy(lifts,R.volume))+' kg')+metric('footprints',tr('Steps'),stepsAvailable?fmt(sumBy(steps,p=>p.value)):'—')+
  metric('activity',tr('Distance'),distance.length?fmt(sumBy(distance,x=>x.value))+' km':'—')+'</div>'+
- section(bilingual('Recovery windows','Janelas de recuperação'))+
- '<div class="card stack"><small>'+bilingual('Planning guide only. Bars show time since the latest session against a rough rest window. Reassess soreness and energy before training.','Guia de planejamento. As barras mostram o tempo desde o último treino em relação a uma pausa aproximada. Reavalie dor e energia antes de treinar.')+'</small>'+
+ sleepCard()+
+ section(bilingual('Rest until next session','Descanso até o próximo treino'))+
+ '<div class="card stack"><small>'+bilingual('Estimated recovery countdown per muscle group and activity based on your latest logged effort.','Contagem estimada de recuperação por grupo muscular e atividade com base no último treino.')+'</small>'+
  [...activities].map(([name,row])=>stage(name,fmt(row.minutes)+' min',row.end,row.last<30?12:row.last<60?24:48)).join('')+
  [...muscles].map(([name,m])=>stage(tr(name),m.sets?m.sets+' '+tr('Working sets'):bilingual('Indirect','Indireto'),m.end,m.window)).join('')+
  (!activities.size&&!muscles.size?'<small>'+bilingual('Log a workout or import exercise sessions.','Registre um treino ou importe sessões.')+'</small>':'')+'</div>'+
  '<details class="card"><summary>'+bilingual('Peak step hours','Horários de pico de passos')+'</summary><div class="stack">'+peaks+
- '<small>'+bilingual('Grouped by start hour for intervals up to 60 min.','Agrupados pela hora de início para intervalos de até 60 min.')+'</small></div></details>'+
- (latest?'<div class="card tight"><strong>'+icon('bed-double')+' '+bilingual('Sleep efficiency','Eficiência do sono')+' · '+dayLabel(latest.date)+'</strong><h2>'+Math.round(latest.value/latest.interval*100)+'%</h2><small>'+fmt(latest.value/60)+' h · '+fmt(latest.interval-latest.value)+' min '+bilingual('awake during recorded sleep','acordado durante o sono registrado')+'</small></div>':'')+'</div>';
+ '<small>'+bilingual('Grouped by start hour for intervals up to 60 min.','Agrupados pela hora de início para intervalos de até 60 min.')+'</small></div></details></div>';
 }

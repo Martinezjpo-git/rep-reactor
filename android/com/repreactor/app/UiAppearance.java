@@ -30,13 +30,13 @@ final class UiAppearance {
     }
 
     static int background(boolean dark) {
-        return dark ? Color.rgb(16, 12, 22) : Color.rgb(251, 247, 252);
+        return dark ? Color.rgb(16, 12, 22) : Color.rgb(247, 248, 252);
     }
 
     static void systemBars(Activity activity, boolean dark) {
         Window window = activity.getWindow();
         window.setStatusBarColor(background(dark));
-        window.setNavigationBarColor(dark ? Color.rgb(23, 16, 31) : Color.rgb(255, 248, 255));
+        window.setNavigationBarColor(dark ? Color.rgb(23, 16, 31) : Color.rgb(255, 255, 255));
         View decor = window.getDecorView();
         int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~mask) | (dark ? 0 : mask));

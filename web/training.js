@@ -104,6 +104,27 @@ window.refreshAlerts=()=>{
 window.resumeDraft=()=>{
  if(db.draft&&!ui.editSession)actions.resume();
 };
+window.onWorkoutNotifAction=act=>{
+ if(!db.draft||ui.editSession)return;
+ actions.resume();
+ const s=db.draft;
+ const cur=s.entries.find(e=>e.id===s.focusId)||s.entries.find(e=>e.sets.some(t=>!t.done))||s.entries[0];
+ if(act==='log'&&cur){
+  const nextSet=cur.sets.find(t=>!t.done);
+  if(nextSet){
+   if(!validateSet(nextSet,cur.exercise)){
+    acceptSet(cur,nextSet);
+    s.restUntil=Date.now()+(db.settings.rest||90)*1000;
+    save();updateWork();toast(bilingual('Set logged · Rest started','Série registrada · Descanso iniciado'));
+   }else{
+    s.focusId=cur.id;updateWork();toast(bilingual('Enter reps/load to log set','Informe reps/carga para registrar'));
+   }
+  }
+ }else if(act==='rest'){
+  s.restUntil=Date.now()+(db.settings.rest||90)*1000;
+  save();updateWork();toast(bilingual('Rest timer started','Descanso iniciado'));
+ }
+};
 function syncAlerts(){
  if(!window.NativeReactor?.alerts)return;
  const s=db.draft,plan={};
@@ -119,8 +140,32 @@ function syncAlerts(){
   for(const item of db.sessions)if(item.date>=R.todayKey())plan[item.date]='';
   if(s)plan[s.date]='';
  }
- const current=s?.entries.find(e=>e.id===s.focusId);
- const payload=JSON.stringify({plan,title:s?sessionLabel(s):'',start:s?.started,
-  text:s?[(current?exerciseName(current.exercise):watchPosition(s)?.name),R.countSets(s)+' '+tr('Working sets'),fmt(R.volume(s))+' kg'].filter(Boolean).join(' · '):''});
+ const current=s?.entries.find(e=>e.id===s.focusId)||s?.entries.find(e=>e.sets.some(t=>!t.done))||s?.entries[0];
+ const doneInCur=current?current.sets.filter(t=>t.done&&!t.warm).length:0;
+ const totalInCur=current?current.sets.filter(t=>!t.warm).length:0;
+ const exTitle=s?(current?exerciseName(current.exercise)+(totalInCur?' · '+doneInCur+'/'+totalInCur:''):sessionLabel(s)):'';
+ const payload=JSON.stringify({plan,title:exTitle,start:s?.started,
+  text:s?[sessionLabel(s),R.countSets(s)+' '+tr('Working sets'),fmt(R.volume(s))+' kg'].filter(Boolean).join(' · '):''});
  if(lastAlert!==payload){NativeReactor.alerts(payload);lastAlert=payload;}
+}
+
+function trainFeedbackCard(){
+ const last=[...db.sessions].sort((a,b)=>b.ended-a.ended)[0];
+ if(!last)return '';
+ const summary=liftSummary(last);
+ const prevSame=db.sessions.filter(x=>x.id!==last.id&&x.ended<last.ended&&x.routineId===last.routineId).sort((a,b)=>b.ended-a.ended)[0];
+ const volDelta=prevSame&&R.volume(prevSame)>0?Math.round(100*(R.volume(last)/R.volume(prevSame)-1)):null;
+ const rows=summary.lifts.slice(0,4).map(l=>{
+  const maxKg=Math.max(0,...l.working.map(w=>w.kg||0));
+  const fails=l.working.filter(w=>w.failed).length;
+  const rirs=l.working.map(w=>w.rir).filter(x=>x!=null);
+  const ests=l.working.map(w=>w.inferredEffort).filter(Boolean);
+  const effTag=fails?bilingual(fails+' failed',fails+' falha'):rirs.length?bilingual('avg '+rounded(sumBy(rirs,x=>x)/rirs.length)+' RIR','média '+rounded(sumBy(rirs,x=>x)/rirs.length)+' RIR'):(ests[0]||'');
+  return '<div class="between"><span class="wrap"><strong>'+esc(l.exercise)+'</strong><small> · '+(maxKg?fmt(maxKg)+' kg':'BW')+(effTag?' · '+esc(effTag):'')+'</small></span>'+(l.intervalBpm?'<span class="tag cyan">♥ '+Math.round(l.intervalBpm)+'</span>':'')+'</div>';
+ }).join('');
+ return '<div class="card stack"><div class="between"><h3>'+bilingual('Last workout feedback','Feedback do último treino')+'</h3>'+
+  (volDelta!=null?'<span class="tag '+(volDelta>=0?'good':'pink')+'">'+(volDelta>=0?'+':'')+volDelta+'% '+bilingual('vs prev','vs ant.')+'</span>':'')+'</div>'+
+  '<small>'+esc(sessionLabel(last))+' · '+dayLabel(last.date)+
+  (summary.linkedWorkout?' · ♥ '+fmt(summary.linkedWorkout.avgBpm||0)+' bpm ('+esc(summary.linkedWorkout.label)+')':'')+'</small>'+
+  rows+'</div>';
 }

@@ -62,14 +62,13 @@ final class HealthReader {
         new Source<>("height", "HEIGHT", HeightRecord.class, (result, record) ->
             result.add("height", record.getMetadata(), record.getTime(), record.getHeight().getInMeters()*100, "cm", null)),
         new Source<>("sleep", "SLEEP", SleepSessionRecord.class, (result, record) ->
-            result.add("sleep", record.getMetadata(), record.getEndTime(), sleepMinutes(record), "min", null,
-                sleepInterval(record))),
+            result.sleep(record)),
         new Source<>("exercise", "EXERCISE", ExerciseSessionRecord.class, (result, record) ->
             result.exercise(record)),
         new Source<>("active", "ACTIVE_CALORIES_BURNED", ActiveCaloriesBurnedRecord.class, (result,r) ->
             result.activityMetric("active",r.getMetadata(),r.getStartTime(),r.getEndTime(),r.getEnergy().getInCalories()/1000,"kcal")),
         new Source<>("hrv", "HEART_RATE_VARIABILITY", HeartRateVariabilityRmssdRecord.class, (result,r) ->
-            result.aggregate("hrv",r.getMetadata(),r.getTime(),r.getHeartRateVariabilityMillis(),"ms")),
+            result.hrvSample(r.getMetadata(),r.getTime(),r.getHeartRateVariabilityMillis())),
         new Source<>("oxygen", "OXYGEN_SATURATION", OxygenSaturationRecord.class, (result,r) ->
             result.aggregate("oxygen",r.getMetadata(),r.getTime(),r.getPercentage().getValue(),"%")),
         new Source<>("vo2", "VO2_MAX", Vo2MaxRecord.class, (result,r) ->
@@ -79,10 +78,21 @@ final class HealthReader {
         new Source<>("water", "HYDRATION", HydrationRecord.class, (result,r) ->
             result.aggregate("water",r.getMetadata(),r.getStartTime(),r.getVolume().getInLiters(),"L")),
         new Source<>("nutrition", "NUTRITION", NutritionRecord.class, (result,r) -> {
-            JSONObject meal=result.add("meal",r.getMetadata(),r.getStartTime(),r.getEnergy()==null?0:r.getEnergy().getInCalories()/1000,"kcal",r.getMealName());
+            String mealLabel=r.getMealName();
+            if(mealLabel==null||mealLabel.trim().isEmpty()){
+                mealLabel=switch(r.getMealType()){
+                    case 1 -> "Breakfast";
+                    case 2 -> "Lunch";
+                    case 3 -> "Dinner";
+                    case 4 -> "Snack";
+                    default -> "Meal";
+                };
+            }
+            double kcal=r.getEnergy()==null?0:r.getEnergy().getInCalories()/1000.0;
+            JSONObject meal=result.add("meal",r.getMetadata(),r.getStartTime(),kcal,"kcal",mealLabel);
             try {
                 meal.put("mealType",r.getMealType());
-                if(r.getEnergy()!=null)meal.put("kcal",r.getEnergy().getInCalories()/1000);
+                if(r.getEnergy()!=null)meal.put("kcal",kcal);
                 if(r.getProtein()!=null)meal.put("protein",r.getProtein().getInGrams());
                 if(r.getTotalCarbohydrate()!=null)meal.put("carbs",r.getTotalCarbohydrate().getInGrams());
                 if(r.getTotalFat()!=null)meal.put("fatGrams",r.getTotalFat().getInGrams());
@@ -240,6 +250,7 @@ final class HealthReader {
         final Consumer<JSONObject> done;
         final JSONArray output = new JSONArray();
         final List<JSONObject> activities = new ArrayList<>();
+        final List<long[]> sleepWindows = new ArrayList<>();
         final JSONArray errors = new JSONArray();
         int index;
         final java.util.NavigableMap<Long,Long> lifts = new java.util.TreeMap<>();
@@ -274,7 +285,7 @@ final class HealthReader {
                     "error", "Health Connect couldn't read the selected records. Check the allowed types and try again."));
                 return;
             }
-            readPage(sources.get(index++), -1, 0, new Records(ends,lifts,activities));
+            readPage(sources.get(index++), -1, 0, new Records(ends,lifts,activities,sleepWindows));
         }
 
         <T extends Record> void readPage(Source<T> source, long token, int page, Records records) {
@@ -293,6 +304,13 @@ final class HealthReader {
                                 return;
                             }
                             if (nextToken != -1) errors.put(source.key);
+                            if (source.key.equals("sleep")) {
+                                for (JSONObject row : records.sessions) {
+                                    long sStart = row.optLong("start");
+                                    long sEnd = row.optLong("time");
+                                    if (sStart > 0 && sEnd > sStart) sleepWindows.add(new long[]{sStart, sEnd});
+                                }
+                            }
                             if (source.key.equals("exercise")) {
                                 activities.addAll(records.sessions);
                                 records.sessions.stream().map(item -> item.optLong("time") + Math.round(item.optDouble("value") * 60000))
@@ -322,11 +340,55 @@ final class HealthReader {
 
         final java.util.NavigableMap<Long,Long> lifts;
         final List<JSONObject> activities;
-        Records(java.util.NavigableSet<Long> ends, java.util.NavigableMap<Long,Long> lifts, List<JSONObject> activities) {
+        final List<long[]> sleepWindows;
+        final Map<String, List<Long>> sleepHrByDay = new LinkedHashMap<>();
+        final Map<String, Long> minHrByDay = new LinkedHashMap<>();
+        Records(java.util.NavigableSet<Long> ends, java.util.NavigableMap<Long,Long> lifts, List<JSONObject> activities, List<long[]> sleepWindows) {
             this.activities=activities;
+            this.sleepWindows=sleepWindows;
             indexActivities();
             this.ends = ends;
             this.lifts = lifts;
+        }
+
+        private boolean inSleep(long sampleMs) {
+            for (long[] w : sleepWindows) {
+                if (sampleMs >= w[0] && sampleMs <= w[1]) return true;
+            }
+            return false;
+        }
+
+        void sleep(SleepSessionRecord record) {
+            double total = minutes(record.getStartTime(), record.getEndTime());
+            double deep = 0, rem = 0, light = 0, awake = 0;
+            for (SleepSessionRecord.Stage stage : record.getStages()) {
+                Instant s = stage.getStartTime().isBefore(record.getStartTime()) ? record.getStartTime() : stage.getStartTime();
+                Instant e = stage.getEndTime().isAfter(record.getEndTime()) ? record.getEndTime() : stage.getEndTime();
+                if (!e.isAfter(s)) continue;
+                double m = minutes(s, e);
+                switch (stage.getType()) {
+                    case SleepSessionRecord.StageType.STAGE_TYPE_SLEEPING_DEEP -> deep += m;
+                    case SleepSessionRecord.StageType.STAGE_TYPE_SLEEPING_REM -> rem += m;
+                    case SleepSessionRecord.StageType.STAGE_TYPE_SLEEPING_LIGHT, SleepSessionRecord.StageType.STAGE_TYPE_SLEEPING -> light += m;
+                    case SleepSessionRecord.StageType.STAGE_TYPE_AWAKE, SleepSessionRecord.StageType.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.StageType.STAGE_TYPE_AWAKE_OUT_OF_BED -> awake += m;
+                    default -> {}
+                }
+            }
+            JSONObject row = add("sleep", record.getMetadata(), record.getEndTime(), Math.max(0, total - awake), "min", null, sleepInterval(record));
+            try {
+                row.put("start", record.getStartTime().toEpochMilli());
+                row.put("deepMin", Math.round(deep));
+                row.put("remMin", Math.round(rem));
+                row.put("lightMin", Math.round(light));
+                row.put("awakeMin", Math.round(awake));
+            } catch (JSONException ignored) {}
+        }
+
+        void hrvSample(Metadata metadata, Instant time, double ms) {
+            aggregate("hrv", metadata, time, ms, "ms");
+            if (inSleep(time.toEpochMilli())) {
+                aggregate("sleepHrv", metadata, time, ms, "ms");
+            }
         }
 
         final long recent=System.currentTimeMillis()-Duration.ofDays(30).toMillis();
@@ -365,6 +427,14 @@ final class HealthReader {
             if(sample<recent){aggregate("pulseDay",metadata,time,bpm,"bpm");return;}
             Instant hour=time.atZone(zone).withMinute(0).withSecond(0).withNano(0).toInstant();
             aggregate("pulseHour",metadata,hour,bpm,"bpm");
+            String source = metadata.getDataOrigin().getPackageName();
+            String day = time.atZone(zone).toLocalDate().toString();
+            String rKey = source + "|" + day;
+            if (inSleep(sample)) {
+                sleepHrByDay.computeIfAbsent(rKey, k -> new ArrayList<>()).add(bpm);
+            } else if (bpm <= 90) {
+                minHrByDay.merge(rKey, bpm, Math::min);
+            }
             JSONObject activity=containing(metadata,sample,sample);
             if(activity!=null)try {
                 int n=activity.optInt("pulseCount");
@@ -376,9 +446,8 @@ final class HealthReader {
             boolean recovery = end != null && end <= sample + 15000;
             Map.Entry<Long,Long> lift = lifts.floorEntry(sample);
             if (!recovery && (lift == null || sample > lift.getValue())) return;
-            long resolution = recovery ? 5000 : 30000;
+            long resolution = recovery ? 5000 : 10000;
             long bucket = Math.floorDiv(sample,resolution)*resolution;
-            String source = metadata.getDataOrigin().getPackageName();
             String key = "heart-window:" + source + ":" + bucket;
             Daily row = daily.computeIfAbsent(key, ignored -> new Daily("heart-window", source, Instant.ofEpochMilli(bucket), "bpm"));
             row.sum += bpm;
@@ -425,9 +494,24 @@ final class HealthReader {
             for (JSONObject session : sessions) items.put(session);
             for (Map.Entry<String, Daily> entry : daily.entrySet()) {
                 Daily row = entry.getValue();
-                boolean average = row.unit.equals("bpm") || row.unit.equals("%") || row.type.equals("hrv") || row.type.equals("vo2");
+                boolean average = row.unit.equals("bpm") || row.unit.equals("%") || row.type.equals("hrv") || row.type.equals("sleepHrv") || row.type.equals("vo2");
                 double value = average ? row.sum / row.count : row.sum;
                 items.put(item(entry.getKey(), row.type, row.source, row.time, value, row.unit, null));
+            }
+            for (Map.Entry<String, List<Long>> e : sleepHrByDay.entrySet()) {
+                List<Long> vals = e.getValue();
+                if (vals.isEmpty()) continue;
+                java.util.Collections.sort(vals);
+                long rhr = vals.get(Math.min(vals.size() - 1, Math.max(0, (int) Math.floor(vals.size() * 0.1))));
+                String[] parts = e.getKey().split("\\|", 2);
+                Instant t = java.time.LocalDate.parse(parts[1]).atStartOfDay(zone).plusHours(6).toInstant();
+                items.put(item("resting-hr:" + parts[0] + ":" + parts[1], "restingDerived", parts[0], t, rhr, "bpm", "Sleep HR"));
+            }
+            for (Map.Entry<String, Long> e : minHrByDay.entrySet()) {
+                if (sleepHrByDay.containsKey(e.getKey())) continue;
+                String[] parts = e.getKey().split("\\|", 2);
+                Instant t = java.time.LocalDate.parse(parts[1]).atStartOfDay(zone).plusHours(6).toInstant();
+                items.put(item("resting-hr:" + parts[0] + ":" + parts[1], "restingDerived", parts[0], t, e.getValue(), "bpm", "Lowest HR"));
             }
         }
 

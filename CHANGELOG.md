@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
+### Added
+- **In-depth Sleep Architecture & AI Sleep Evaluation:** `HealthReader` now captures full sleep stages (Deep, REM, Light, Awake minutes), sleep start/end times, and overnight sleep HRV (`sleepHrv`); Recovery displays a stacked sleep-stage bar, efficiency, sleep RHR/HRV badges, and a dedicated AI sleep evaluation.
+- **Interactive Live Workout Notification:** Ongoing workout notifications now show the active exercise & set progress with **`+ Log set`** and **`Start rest`** shortcut buttons.
+- **Goals, Streaks & Trophies:** New **Goals & Trophies** card on Today tracking weekly workout goals, active streaks, and milestone/PR trophy badges.
+- **Funny Minimal Animal Doodles:** Custom SVG doodles for comparison animals on Reactor Reports, seeded deterministically by day (removing the "Try another comparison" button).
+- **Overall Workout Summary & Linked History Badges:** History tiles now show linked Samsung Health HR/calories/activity name, and Reactor Reports display an Overall Workout Summary comparing volume vs the previous session of the same routine.
+- **Per-Set Samsung Health HR & Inferred Effort:** Tightened lift HR window resolution to 10 s to correlate Samsung Health heart-rate samples to individual set timestamps, and added an HR + weight baseline effort estimator when RIR or failures aren't logged.
+- **Train Tab Feedback Card:** Shows recent exercise feedback (weights, RIR/failures or HR-estimated effort, comparison vs previous workout, and linked Samsung Health average HR).
+- **Tab Slide Transitions:** Smooth left/right slide animations when switching between bottom navigation tabs.
+- **Back-Gesture History & Exit Confirmation:** Full navigation stack for Android back gestures (including API 33+ `OnBackInvokedCallback`) with a native "Close Rep Reactor?" confirmation dialog on the root screen.
+
+### Changed
+- **Time-Aware AI Coaching:** Included `localTime` and per-workout `hoursAgo` in Gemini datasets so AI never gives immediate post-workout advice hours after lifting; added `todayMeals` macro data for food feedback.
+- **Sleep-Derived RHR & Daily Snapshot RHR:** Derived resting heart rate from overnight sleep HR (10th percentile) when explicit resting HR records are absent, and ensured RHR & Sleep HRV appear in the Daily Snapshot.
+- **Clearer Recovery Windows:** Replaced "Reassess / Easy movement" + dual timestamps with clear **Ready / Light OK / Recovering** badges and a simple **"Rest ~Xh more before next heavy session"** countdown.
+- **Broader Samsung Health Auto-Linking:** Automatically merges overlapping Samsung Health workouts (including "Weight machines", "Circuit training", and "Other workout") with Rep Reactor lifting sessions.
+- **Phone Day/Night Mode & Crisp Daylight Palette:** Defaulted appearance to `system` (follows phone Day/Night mode) with a crisp white/slate Day Mode palette and matching system bars.
+- **Nutrition & Macros:** Added default meal type labels in `HealthReader` and a today's macro strip (kcal, protein, carbs, fat) in Daily Snapshot + Gemini context.
+
 ## [1.8.0] - 2026-12-17
 
 ### Added

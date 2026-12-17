@@ -104,6 +104,10 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new ReactorBridge(), "NativeReactor");
         setContentView(container);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         wear = new WearLink(this,false,this::receiveWatch);
         wear.open();
         web.loadUrl(ROOT + "index.html");
@@ -116,13 +120,22 @@ public final class MainActivity extends Activity {
     }
 
     private void resumeDraft() {
-        if(webReady && DailyWidget.OPEN.equals(getIntent().getAction())){
+        String action = getIntent().getAction();
+        if(webReady && DailyWidget.OPEN.equals(action)){
             getIntent().setAction(Intent.ACTION_MAIN);
             callback("openDashboard","null");
         }
-        if (webReady && WorkoutAlerts.RESUME.equals(getIntent().getAction())) {
+        if (webReady && WorkoutAlerts.RESUME.equals(action)) {
             getIntent().setAction(Intent.ACTION_MAIN);
             callback("resumeDraft","null");
+        }
+        if (webReady && WorkoutAlerts.LOG_SET.equals(action)) {
+            getIntent().setAction(Intent.ACTION_MAIN);
+            callback("onWorkoutNotifAction","\"log\"");
+        }
+        if (webReady && WorkoutAlerts.REST.equals(action)) {
+            getIntent().setAction(Intent.ACTION_MAIN);
+            callback("onWorkoutNotifAction","\"rest\"");
         }
     }
 
@@ -143,10 +156,23 @@ public final class MainActivity extends Activity {
             java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
-    @Override public void onBackPressed() {
+    private void handleBack() {
+        if (web == null) { finish(); return; }
         web.evaluateJavascript("typeof reactorBack === 'function' && reactorBack()", result -> {
-            if (!"true".equals(result)) finish();
+            if (!"true".equals(result)) {
+                boolean pt = "pt-BR".equals(UiAppearance.settings(this).getString("language","en"));
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle(pt ? "Fechar Rep Reactor?" : "Close Rep Reactor?")
+                    .setMessage(pt ? "Tem certeza de que deseja sair do aplicativo?" : "Are you sure you want to exit the app?")
+                    .setNegativeButton(pt ? "Ficar" : "Stay", null)
+                    .setPositiveButton(pt ? "Sair" : "Exit", (d, w) -> finish())
+                    .show();
+            }
         });
+    }
+
+    @Override public void onBackPressed() {
+        handleBack();
     }
 
     @Override protected void onResume() {

@@ -7,8 +7,10 @@ import org.json.*;
 
 public final class WorkoutAlerts extends BroadcastReceiver {
     static final String RESUME = "com.repreactor.app.RESUME";
+    static final String LOG_SET = "com.repreactor.app.LOG_SET";
+    static final String REST = "com.repreactor.app.REST";
     private static final String DAILY = "daily";
-    private static final int LIVE = 41, PLAN = 42;
+    private static final int LIVE = 41, PLAN = 42, ACT_LOG = 43, ACT_REST = 44;
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("alerts", Context.MODE_PRIVATE);
@@ -33,7 +35,17 @@ public final class WorkoutAlerts extends BroadcastReceiver {
             .setSmallIcon(R.drawable.notification_bolt).setContentTitle(title).setContentText(text)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(live).setOnlyAlertOnce(live)
             .setAutoCancel(!live).setContentIntent(PendingIntent.getActivity(c,id,open,PendingIntent.FLAG_IMMUTABLE));
-        if (live) builder.setWhen(start).setUsesChronometer(true);
+        if (live) {
+            builder.setWhen(start).setUsesChronometer(true);
+            Intent logIntent = new Intent(c, MainActivity.class).setAction(LOG_SET)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            Intent restIntent = new Intent(c, MainActivity.class).setAction(REST)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            builder.addAction(new Notification.Action.Builder(null, pt ? "+ Série" : "+ Log set",
+                PendingIntent.getActivity(c, ACT_LOG, logIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            builder.addAction(new Notification.Action.Builder(null, pt ? "Descanso" : "Start rest",
+                PendingIntent.getActivity(c, ACT_REST, restIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+        }
         manager.notify(id, builder.build());
     }
 
