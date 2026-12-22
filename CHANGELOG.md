@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Share Card Studio with custom photo:** Reactor Reports now include a **Share card** generator rendering 4:5 or 1:1 PNG workout cards with your total load, animal comparison doodle, sets, duration, calories, PRs, and focus muscles—with support for adding your own gym photo and adjusting background dim.
+- **Bigger animal doodles & PR celebration banner:** Enlarged the animal comparison illustrations inside Reactor Reports and added a highlighted Personal Best banner when new records are hit.
+- **Upgraded Wear OS companion:** Added card-styled controls, set progress dots, live HR zone color pill (`Z1–Z5`), RIR/Fail cycling right on the wrist, exercise switching (`‹` / `›`), rest countdown arc with `+30s` / `Skip` and completion haptic, and haptic ticks on auto-counted reps.
+- **Expanded Health Connect & workout write-back:** Added `TotalCaloriesBurned`, `BasalMetabolicRate` (used for calorie estimates when present), `RespiratoryRate`, `ElevationGained`, and `SkinTemperature` (API 35+), plus opt-in **Sync to Health Connect** (`WRITE_EXERCISE` + `WRITE_ACTIVE_CALORIES_BURNED`) on Reactor Reports.
+- **Lifter Rank / XP, e1RM & Push/Pull/Legs balance:** Added XP level progression and next-to-unlock trophy progress on Today, Estimated 1RM (`e1rm`) in Progress lift trends and Report top lift, and weekly Push/Pull/Legs balance + volume delta on Progress.
+
+### Changed
+- **Performance optimizations:** Single-pass `O(N)` `countAllRecords` for lifetime PRs, single `recentDays()` computation per Today render, and averaged daily aggregation for `hrv`, `oxygen`, `vo2`, `bmr`, `respiratory`, and `skinTemp`.
+- **Cross-platform `build.sh`:** Handled CRLF line endings, Windows path conversion, and `.bat` SDK tools when building on Windows Git Bash.
+
 ## [2.1.1] - 2026-12-17
 
 ### Added

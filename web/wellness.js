@@ -90,7 +90,8 @@ function estimateSessionCalories(s){
  const kg=hasBody?rawKg:(rawKg>=25&&rawKg<=400?rawKg:75);
  const cm=hasBody?rawCm:(rawCm>=100&&rawCm<=250?rawCm:175);
  const age=hasBody?rawAge:(rawAge>=18&&rawAge<=100?rawAge:30);
- const rest=(10*kg+6.25*cm-5*age-78)/1440; // kcal/min resting (Mifflin-St Jeor midpoint)
+ const bmrRow=db.health.filter(h=>h.type==='bmr').sort(byTime).at(-1);
+ const rest=bmrRow?.value>600&&bmrRow.value<5000?bmrRow.value/1440:(10*kg+6.25*cm-5*age-78)/1440; // kcal/min resting
  const samples=match?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=Math.max(s.started,match.time)-15000&&h.time<=Math.min(s.ended,match.time+match.value*60000)+15000):[];
  const estimates=new Map();
  let hrSets=0,mechSets=0;
@@ -219,6 +220,8 @@ function recoveryOverview(days,lifts,manual,health,steps){
   const eff=night.interval>0?Math.round(night.value/night.interval*100):null;
   const hrvRow=preferred(health.filter(x=>x.date===night.date&&(x.type==='sleepHrv'||x.type==='hrv'))).at(-1);
   const rhrRow=preferred(health.filter(x=>x.date===night.date&&(x.type==='resting'||x.type==='restingDerived'))).at(-1);
+  const respRow=preferred(health.filter(x=>x.date===night.date&&x.type==='respiratory')).at(-1);
+  const tempRow=preferred(health.filter(x=>x.date===night.date&&x.type==='skinTemp')).at(-1);
   const bar=stageSum>0?'<div class="sleep-bar" role="img" aria-label="Sleep stages">'+
    (deep?'<span class="st-deep" style="flex:'+deep+'"></span>':'')+
    (rem?'<span class="st-rem" style="flex:'+rem+'"></span>':'')+
@@ -233,7 +236,9 @@ function recoveryOverview(days,lifts,manual,health,steps){
    '<div class="between"><h2>'+fmt(rounded(totalMin/60))+' h</h2><small>'+(night.start?timeLabel(night.start)+' → '+timeLabel(night.time):'')+'</small></div>'+
    bar+
    '<div class="row">'+(rhrRow?'<span class="tag cyan">♥ '+bilingual('Sleep RHR','FC sono')+' '+Math.round(rhrRow.value)+' bpm</span>':'')+
-   (hrvRow?'<span class="tag pink">'+bilingual('Sleep HRV','VFC sono')+' '+Math.round(hrvRow.value)+' ms</span>':'')+'</div>'+
+   (hrvRow?'<span class="tag pink">'+bilingual('Sleep HRV','VFC sono')+' '+Math.round(hrvRow.value)+' ms</span>':'')+
+   (respRow?'<span class="tag">'+bilingual('Resp.','Resp.')+' '+fmt(rounded(respRow.value))+' brpm</span>':'')+
+   (tempRow?'<span class="tag">'+(tempRow.value>=0?'+':'')+fmt(rounded(tempRow.value))+' °C</span>':'')+'</div>'+
    (typeof aiCue==='function'?aiCue('sleep'):'')+'</div>';
  };
  return '<div class="stack">'+

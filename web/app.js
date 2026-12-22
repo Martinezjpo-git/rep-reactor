@@ -237,6 +237,55 @@ function confirmAction(title,detail,act,id,label){
  modal(title,'<p class="muted">'+esc(detail)+'</p><div class="row">'+button(tr("Cancel"),'close',null,'','tonal')+button(label,act,id,'','warn')+'</div>');
 }
 function showReport(id){ui.detail=id;ui.comparison=0;screen('report');}
+let shareState={sessionId:'',photo:null,square:false,showAnimal:true,dim:0.58};
+function shareCardOptions(s){
+ const kg=R.volume(s);
+ const dailySeed=[...String(s.date||'')].reduce((a,c)=>a*31+c.charCodeAt(0),7);
+ const comparison=R.compare(kg,dailySeed);
+ const records=R.records(db,s,tr,exerciseName,fmt);
+ const minutes=Math.max(0,Math.floor((s.ended-s.started)/60000));
+ const duration=minutes?minutes+' min':'<1 min';
+ const cal=estimateSessionCalories(s);
+ const topRegions=Object.entries(R.regions([s],exerciseName)).filter(([,r])=>r.direct>0).sort((a,b)=>b[1].direct-a[1].direct).slice(0,3).map(([k])=>tr(k));
+ return {
+  photo:shareState.photo,square:shareState.square,showAnimal:shareState.showAnimal,dim:shareState.dim,
+  dateText:dayLabel(s.date,{weekday:'short',month:'short',day:'numeric'}),
+  title:sessionLabel(s),
+  animalName:comparison?.name||'',
+  loadText:fmt(kg)+' kg',
+  loadSub:tr('Total logged load'),
+  comparisonText:comparison?tr('About')+' '+comparisonLabel(comparison):'',
+  stats:[
+   {value:String(R.countSets(s)),label:tr('Working sets'),color:'#72e7ec'},
+   {value:duration,label:tr('Duration'),color:'#fbf3ff'},
+   {value:'~'+fmt(cal.totalKcal),label:'kcal',color:'#ff77d6'},
+   {value:records.length?'🏆 '+records.length:String(s.entries.filter(e=>e.sets.some(t=>t.done)).length),label:records.length?tr('New records'):bilingual('Exercises','Exercícios'),color:'#92f2c3'}
+  ],
+  footerLeft:topRegions.join(' · '),
+  footerRight:'Rep Reactor'
+ };
+}
+function renderSharePreview(){
+ const canvas=$('share-canvas'),s=session(shareState.sessionId);
+ if(canvas&&s)drawShareCard(canvas,shareCardOptions(s));
+}
+function openShareDialog(id){
+ const s=session(id);
+ if(!s)return;
+ shareState.sessionId=id;
+ modal(bilingual('Share workout','Compartilhar treino'),'<div class="stack">'+
+  '<canvas id="share-canvas" class="share-canvas"></canvas>'+
+  '<div class="row">'+
+   button(shareState.photo?bilingual('Change photo','Trocar foto'):bilingual('Add your photo','Adicionar foto'),'share-photo',null,'photo','tonal')+
+   (shareState.photo?button(bilingual('Remove photo','Remover foto'),'share-photo-clear',null,'x','ghost'):'')+
+   button(shareState.square?'4:5':'1:1','share-format',null,'focus','ghost')+
+  '</div>'+
+  (shareState.photo?field(bilingual('Photo dim','Escurecer foto'),'<input type="range" id="share-dim" min="0.2" max="0.85" step="0.05" value="'+shareState.dim+'">'):'')+
+  '<label class="check-line"><input type="checkbox" id="share-animal" '+(shareState.showAnimal?'checked':'')+'> '+bilingual('Show animal comparison','Mostrar comparação animal')+'</label>'+
+  '<div class="row">'+button(bilingual('Share','Compartilhar'),'share-send',null,'share','primary grow')+button(bilingual('Save PNG','Salvar PNG'),'share-save',null,'download','tonal')+'</div>'+
+ '</div>');
+ requestAnimationFrame(renderSharePreview);
+}
 function render(){
  applyAppearance();
  syncWatch();
@@ -267,32 +316,43 @@ function motivationCard(){
  const plans=plannedWeek(start).filter(p=>p.routine).length;
  const goal=Math.max(1,plans||4);
  const done=list.length;
- const pct=Math.min(100,Math.round(100*done/goal));
  const totalSessions=db.sessions.length;
  const totalKg=db.sessions.reduce((sum,s)=>sum+R.volume(s),0);
- const totalPrs=db.sessions.reduce((sum,s)=>sum+R.records(db,s,tr,exerciseName,fmt).length,0);
+ const totalPrs=R.countAllRecords(db);
  let streak=0;
  for(let w=0;w<26;w++){
   if(weekSessions(-w).list.length>0)streak++;
   else if(w>0)break;
  }
- const trophies=[];
- if(totalSessions>=1)trophies.push([bilingual('First Lift','1º Treino'),'good']);
- if(totalSessions>=10)trophies.push([bilingual('10 Workouts','10 Treinos'),'cyan']);
- if(totalSessions>=25)trophies.push([bilingual('25 Club','Clube 25'),'pink']);
- if(totalSessions>=50)trophies.push([bilingual('50 Veteran','Veterano 50'),'good']);
- if(totalKg>=10000)trophies.push([bilingual('10t Lifted','10t Movidas'),'cyan']);
- if(totalKg>=50000)trophies.push([bilingual('50t Titan','Titã 50t'),'pink']);
- if(totalKg>=100000)trophies.push([bilingual('100t Legend','Lenda 100t'),'good']);
- if(totalPrs>=3)trophies.push([bilingual(totalPrs+' PRs',totalPrs+' Recordes'),'pink']);
- if(streak>=3)trophies.push([bilingual(streak+'w Streak',streak+' sem. seguidas'),'good']);
+ const xp=totalSessions*50+totalPrs*25+Math.floor(totalKg/1000)*10;
+ const level=Math.floor(xp/250)+1;
+ const levelPct=Math.round((xp%250)/2.5);
+ const ranks=[[1,bilingual('Rookie','Iniciante')],[3,bilingual('Iron Builder','Construtor')],[6,bilingual('Reactor Core','Núcleo Ativo')],[10,bilingual('Heavy Lifter','Pesado')],[15,bilingual('Titan','Titã')],[25,bilingual('Apex Legend','Lenda Ápice')]];
+ const rankName=[...ranks].reverse().find(([min])=>level>=min)?.[1]||ranks[0][1];
+ const milestones=[
+  [totalSessions>=1,bilingual('First Lift','1º Treino'),'good',totalSessions+'/1'],
+  [totalSessions>=10,bilingual('10 Workouts','10 Treinos'),'cyan',totalSessions+'/10'],
+  [totalSessions>=25,bilingual('25 Club','Clube 25'),'pink',totalSessions+'/25'],
+  [totalSessions>=50,bilingual('50 Veteran','Veterano 50'),'good',totalSessions+'/50'],
+  [totalKg>=10000,bilingual('10t Lifted','10t Movidas'),'cyan',fmt(Math.round(totalKg/1000))+'/10t'],
+  [totalKg>=50000,bilingual('50t Titan','Titã 50t'),'pink',fmt(Math.round(totalKg/1000))+'/50t'],
+  [totalKg>=100000,bilingual('100t Legend','Lenda 100t'),'good',fmt(Math.round(totalKg/1000))+'/100t'],
+  [totalPrs>=3,bilingual(totalPrs+' PRs',totalPrs+' Recordes'),'pink',totalPrs+'/3 PRs'],
+  [streak>=3,bilingual(streak+'w Streak',streak+' sem. seguidas'),'good',streak+'/3w']
+ ];
+ const unlocked=milestones.filter(m=>m[0]);
+ const nextTwo=milestones.filter(m=>!m[0]).slice(0,2);
  const msg=done>=goal?bilingual('Weekly goal smashed! Keep the momentum going.','Meta semanal batida! Continue nesse ritmo.')
   :bilingual((goal-done)+' more workout'+(goal-done===1?'':'s')+' to hit your weekly goal.','Falta'+(goal-done===1?' ':'m ')+(goal-done)+' treino'+(goal-done===1?'':'s')+' para bater sua meta semanal.');
  return '<div class="card stack motivation-card"><div class="between"><h3>'+icon('trophy')+' '+bilingual('Goals & Trophies','Metas e Troféus')+'</h3>'+
   (streak?'<span class="tag good">🔥 '+streak+'w</span>':'')+'</div>'+
+  '<div class="rank-bar"><div class="between"><small><strong>'+bilingual('Lv. ','Nv. ')+level+' · '+esc(rankName)+'</strong></small><small class="mono">'+fmt(xp)+' XP</small></div><progress max="100" value="'+levelPct+'"></progress></div>'+
   '<div class="tight"><div class="between"><small>'+bilingual('Weekly goal','Meta semanal')+'</small><strong>'+done+' / '+goal+'</strong></div>'+
   '<progress max="'+goal+'" value="'+Math.min(done,goal)+'"></progress><small>'+esc(msg)+'</small></div>'+
-  (trophies.length?'<div class="trophy-row">'+trophies.map(([label,tone])=>'<span class="trophy-pill '+tone+'">'+icon('trophy')+' '+esc(label)+'</span>').join('')+'</div>':'<small>'+bilingual('Log workouts and hit personal bests to unlock trophies.','Registre treinos e bata recordes para desbloquear troféus.')+'</small>')+'</div>';
+  '<div class="trophy-row">'+
+  unlocked.map(([,label,tone])=>'<span class="trophy-pill '+tone+'">'+icon('trophy')+' '+esc(label)+'</span>').join('')+
+  nextTwo.map(([,label,,prog])=>'<span class="trophy-pill locked">'+icon('trophy')+' '+esc(label)+' · '+esc(prog)+'</span>').join('')+
+  '</div></div>';
 }
 function today(){
  const now=new Date();
@@ -316,11 +376,12 @@ function today(){
  const heroText=db.draft?tr('Your sets are saved as you go.'):existing?fmt(R.volume(existing))+tr(' kg logged today'):next?tr(next.focus):tr('Check in, log cardio, or take the day off.');
  const heroButton=db.draft?button(tr("Resume workout"),'resume',null,'bolt','primary'):existing?button(tr("View report"),'report',existing.id,'bolt','primary'):next?button(tr("Start workout"),'start',next.id,'bolt','primary'):button(tr("Open recovery"),'nav','recovery','heart','primary');
  const last=[...db.sessions].sort((a,b)=>b.ended-a.ended)[0];
+ const days=recentDays();
  return heading(now.toLocaleDateString(locale(),{weekday:'long',month:'long',day:'numeric'}),tr("Ready to lift?"))+
  '<div class="hero">'+heroArt+'<div class="hero-copy"><span class="over">'+hairline+'</span><h2>'+esc(heroName)+'</h2><p>'+esc(heroText)+'</p>'+heroButton+'</div></div>'+
- bodyBatteryCard()+
+ bodyBatteryCard(days)+
  motivationCard()+
- healthHub()+dailyDashboard()+section(tr("Training week"),button(tr("Calendar"),'calendar-date',null,'calendar','ghost'))+'<div class="week">'+week+'</div>'+
+ healthHub()+dailyDashboard(days)+section(tr("Training week"),button(tr("Calendar"),'calendar-date',null,'calendar','ghost'))+'<div class="week">'+week+'</div>'+
  section(tr("This week"),button(tr("Progress"),'nav','insights','chart','ghost'))+'<div class="metrics">'+metric('calendar',tr("Lifting sessions"),list.length)+metric('stack',tr("Working sets"),doneSets)+metric('dumbbell',tr("Total load"),fmt(kg)+' kg')+'</div>'+
  section(tr("Quick actions"))+'<div class="tight">'+(last?tile('bolt',tr("Last Reactor Report"),dayLabel(last.date)+' · '+fmt(R.volume(last))+' kg','report',last.id,'pink'):'')+tile('person',tr("Exercise library"),db.exercises.length+tr(" exercises · Add your own"),'nav','library')+tile('run',tr("Log cardio"),tr("Keep it alongside your lifting"),'cardio',null,'cyan')+'</div>';
 }
@@ -635,10 +696,17 @@ function insights(){
  const misses=[...strain.values()].reduce((a,b)=>a+b,0);
  const repeats=[...strain].filter(([,n])=>n>=2).map(([name])=>name);
  const progressed=[...new Set(w.list.flatMap(s=>R.records(db,s,tr,exerciseName,fmt)).map(r=>r.name))];
+ const prevWeekVol=weekSessions(ui.week-1).list.reduce((sum,s)=>sum+R.volume(s),0);
+ const weekDelta=prevWeekVol>0&&total>0?Math.round(100*(total/prevWeekVol-1)):null;
+ const pushSets=['Chest','Shoulders','Triceps'].reduce((a,r)=>a+wdata[r].direct,0);
+ const pullSets=['Lats','Upper back','Lower back','Traps','Biceps'].reduce((a,r)=>a+wdata[r].direct,0);
+ const legSets=['Quads','Hamstrings','Glutes','Calves','Abductors','Adductors'].reduce((a,r)=>a+wdata[r].direct,0);
  return heading(tr("Training analytics"),tr("Progress"),tr("Review muscle coverage and compare the lifts you repeat."))+
  '<div class="between"><div><span class="date-label">'+(ui.week===0?tr("THIS WEEK"):esc(dayLabel(w.from)+' – '+dayLabel(w.to)))+"</span><h2>"+tr("Weekly review")+"</h2></div><div class=\"row nowrap\">"+iconButton(tr("Previous week"),'back','week-prev',null,true)+(ui.week<0?iconButton(tr("Next week"),'chevron','week-next',null,true):'')+'</div></div>'+
  '<div class="metrics" style="margin-top:10px">'+metric('calendar',plannedLabel,plans.length?completed+' / '+plans.length:w.list.length)+metric('stack',tr("Working sets"),w.list.reduce((sum,s)=>sum+R.countSets(s),0))+metric('dumbbell',tr("Logged load"),fmt(total)+' kg')+'</div>'+
  '<div class="card tight" style="margin-top:9px">'+(plans.length?'<small>'+esc(tr('{0} of {1} planned days had a workout',completed,plans.length))+'</small>':'')+
+ (weekDelta!=null?'<small>'+bilingual('Volume vs prior week: ','Volume vs semana anterior: ')+'<strong>'+(weekDelta>=0?'+':'')+weekDelta+'%</strong></small>':'')+
+ (pushSets+pullSets+legSets>0?'<small>'+bilingual('Balance · ','Equilíbrio · ')+'Push '+pushSets+' · Pull '+pullSets+' · Legs '+legSets+' '+tr('sets')+'</small>':'')+
  '<small>'+misses+tr(" working sets at zero reps in reserve or marked failed")+'</small>'+
  (repeats.length?"<small>"+tr("Review before adding load:")+" "+esc(repeats.join(', '))+'</small>':'')+
  (progressed.length?"<small>"+tr("New records:")+" "+esc(progressed.join(', '))+'</small>':'')+
@@ -670,12 +738,14 @@ function liftChart(){
  const metricId=loadMode?ui.chartMetric:'best';
  const unit=metricId==='reps'?tr('reps'):loadMode?'kg':mode==='timed'?tr('seconds'):tr('reps');
  const points=filtered.map(({session:s,entry:e})=>{
-  const vals=metricId==='reps'?R.working(e).filter(t=>R.num(t.kg)===at).map(t=>R.num(t.reps)):[loadMode?R.best(e).kg:R.best(e).reps];
+  const vals=metricId==='reps'?R.working(e).filter(t=>R.num(t.kg)===at).map(t=>R.num(t.reps))
+   :metricId==='e1rm'?R.working(e).map(t=>R.e1rm(t.kg,t.reps)).filter(Boolean)
+   :[loadMode?R.best(e).kg:R.best(e).reps];
   return {label:dayLabel(s.date),value:vals.length?Math.max(...vals):null};
  });
  return '<div class="card stack">'+field(tr("Exercise"),select('chart-ex',ordered.map(x=>[x.id,tr(x.primary)+" · "+exerciseName(x)]),choice.id,'data-chart="exercise"'))+
  '<div class="form-grid">'+field(tr("Compare sessions"),select('chart-routine',[['same',last?tr("Same routine · ")+sessionLabel(all[0].session):tr("Same routine")],['all',tr("All routines")],...db.routines.map(r=>[r.id,routineLabel(r)]),['Free',tr('Freestyle')]],ui.chartRoutine,'data-chart="routine"'))+
- (loadMode?field(tr("Measure"),select('chart-metric',[['best',mode==='assisted'?tr("Lowest assistance"):tr("Top working weight")],['reps',tr("Reps at a weight")]],ui.chartMetric,'data-chart="metric"')):'')+'</div>'+
+ (loadMode?field(tr("Measure"),select('chart-metric',[['best',mode==='assisted'?tr("Lowest assistance"):tr("Top working weight")],['e1rm',bilingual('Estimated 1RM','1RM estimado')],['reps',tr("Reps at a weight")]],ui.chartMetric,'data-chart="metric"')):'')+'</div>'+
  (metricId==='reps'&&weights.length?field(tr("Weight in kg"),select('chart-at',weights.map(w=>[w,fmt(w)+' kg']),at,'data-chart="at"')):'')+graph(points,unit,'var(--graph-cyan)')+'</div>';
 }
 function exerciseTrendGraph(s,e){
@@ -726,7 +796,7 @@ function report(){
   :db.health.filter(h=>h.type==='heart-window'&&h.time>=s.started-15000&&h.time<=s.ended+15000);
  const pace=minutes>0?Math.round(kg/minutes):0;
  const topRegions=Object.entries(R.regions([s],exerciseName)).filter(([,r])=>r.direct>0).sort((a,b)=>b[1].direct-a[1].direct).slice(0,3).map(([k])=>tr(k));
- let topLift={name:'',kg:0};
+ let topLift={name:'',kg:0,reps:0};
  const effortLevels=[];
  let prevSetEnd=s.started;
  const doneEntries=s.entries.filter(e=>e.sets.some(t=>t.done));
@@ -735,7 +805,7 @@ function report(){
   const isPb=prNames.has(exName);
   const setRows=e.sets.filter(t=>t.done).map(t=>{
    const w=R.num(t.kg);
-   if(!t.warm&&w>topLift.kg)topLift={name:exName,kg:w};
+   if(!t.warm&&w>topLift.kg)topLift={name:exName,kg:w,reps:R.num(t.reps)};
    const pulse=setMatchedPulse(s,e,t,samples,prevSetEnd);
    if(t.ended||t.loggedAt)prevSetEnd=t.ended||t.loggedAt;
    const eff=t.warm?null:estimateSetEffort(s,e,t,pulse);
@@ -750,13 +820,14 @@ function report(){
    exerciseTrendGraph(s,e)+setRows+(e.note?'<small class="wrap">'+esc(e.note)+'</small>':'')+'</div>';
  }).join('');
  const avgEff=effortLevels.length?rounded(sumBy(effortLevels,x=>x)/effortLevels.length):null;
+ const topE1rm=topLift.kg?R.e1rm(topLift.kg,topLift.reps):null;
  const overviewCard='<div class="card stack workout-overview"><div class="between"><h3>'+bilingual('Workout overview','Resumo do treino')+'</h3>'+
   (volDelta!=null?'<span class="tag '+(volDelta>=0?'good':'pink')+'">'+(volDelta>=0?'+':'')+volDelta+'% '+bilingual('vs last','vs anterior')+'</span>':'')+'</div>'+
   '<div class="overview-grid">'+
    '<div><small>'+bilingual('Est. calories','Calorias est.')+'</small><strong>≈ '+fmt(cal.totalKcal)+' kcal</strong></div>'+
    '<div><small>'+bilingual('Pace','Ritmo')+'</small><strong>'+(pace?fmt(pace)+' kg/min':'—')+'</strong></div>'+
    '<div><small>'+bilingual('Avg effort','Esforço méd.')+'</small><strong>'+(avgEff?fmt(avgEff)+' / 5':'—')+'</strong></div>'+
-   '<div><small>'+bilingual('Top lift','Maior carga')+'</small><strong>'+(topLift.kg?fmt(topLift.kg)+' kg':'—')+'</strong></div>'+
+   '<div><small>'+bilingual('Top lift','Maior carga')+'</small><strong>'+(topLift.kg?fmt(topLift.kg)+' kg'+(topE1rm?' · 1RM ~'+fmt(topE1rm):''):'—')+'</strong></div>'+
   '</div>'+
   (match?'<div class="row"><span class="tag cyan">♥ '+bilingual('Avg','Méd')+' '+displayStat(rounded(match.avgBpm),'bpm')+'</span>'+
    (match.maxBpm?'<span class="tag pink">'+bilingual('Peak','Pico')+' '+match.maxBpm+' bpm</span>':'')+
@@ -773,7 +844,10 @@ function report(){
   ))+'</p></div>';
  return heading(dayLabel(s.date),tr("Reactor Report"),sessionLabel(s))+
  '<div class="card report-art stack">'+(comparison?animalDoodle(comparison.name):'<div>'+icon('bolt')+'</div>')+'<div class="big-number">'+esc(fmt(kg))+" kg</div><small>"+tr("Total logged load")+"</small>"+
- (comparison?"<h3>"+tr("About")+" "+esc(comparisonLabel(comparison))+"</h3><small>"+tr("Approximate comparison ·")+" "+esc(tr('{0} kg each',fmt(comparison.mass)))+'</small>':'')+'</div>'+
+ (comparison?"<h3>"+tr("About")+" "+esc(comparisonLabel(comparison))+"</h3><small>"+tr("Approximate comparison ·")+" "+esc(tr('{0} kg each',fmt(comparison.mass)))+'</small>':'')+
+ '<div class="row" style="justify-content:center;margin-top:6px">'+button(bilingual('Share card','Compartilhar card'),'share-report',s.id,'share','primary')+
+ (window.NativeReactor?.writeHealthWorkout?(s.hcSynced?'<span class="tag good">'+bilingual('Synced to Health Connect ✓','Sincronizado com Health Connect ✓')+'</span>':button(bilingual('Sync to Health Connect','Enviar ao Health Connect'),'write-health-session',s.id,'heart','tonal')):'')+'</div></div>'+
+ (records.length?'<div class="card pr-banner row nowrap" style="margin-top:10px"><span class="tile-icon pink">'+icon('trophy')+'</span><div class="grow"><strong>'+bilingual(records.length===1?'New Personal Best!':records.length+' New Personal Bests!',records.length===1?'Novo Recorde Pessoal!':records.length+' Novos Recordes!')+'</strong><br><small>'+esc(records.map(r=>r.name).join(' · '))+'</small></div></div>':'')+
  '<div class="metrics" style="margin-top:10px">'+metric('stack',tr("Working sets"),R.countSets(s))+metric('timer',tr("Duration"),duration)+metric('trophy',tr("New records"),records.length)+'</div>'+
  overviewCard+
  (s.before||s.after||s.note?"<div class=\"card tight\" style=\"margin-top:10px\"><h3>"+tr("Workout check-in")+"</h3><small>"+esc(tr('Energy {0} before · {1} after',s.before??'—',s.after??'—'))+'</small>'+(s.note?'<p class="wrap">'+esc(s.note)+'</p>':'')+'</div>':'')+
@@ -882,7 +956,7 @@ function healthDialog(){
  const compatible=healthState.available;
  const fields=Object.entries(healthNames).map(([id,label])=>'<label><input type="checkbox" name="health" value="'+id+'" '+(healthState.permissions.includes(id)||!healthState.permissions.length?'checked':'')+'> '+esc(Object.hasOwn(healthExtra,id)?statName(id):id==="height"?bilingual("Height","Altura"):id==="weight"?bilingual("Weight","Peso"):tr(label))+(healthState.permissions.includes(id)?' ✓':'')+'</label>').join('');
  modal('Health Connect','<p class="muted">'+(compatible?tr("Enable sharing in Samsung Health, then select the records Rep Reactor can read. Import looks back up to 30 days and keeps source labels on device."):tr("Health Connect integration requires Android 14 or later. You can log cardio and energy manually on earlier versions."))+'</p>'+
- (compatible?historyTools()+'<p class="muted">'+bilingual('Heart rate includes daily hourly averages and workout readings. Import reads all granted types. Revoke permissions in Health Connect.','Pulso inclui médias horárias e amostras de treino. A importação lê todas as permissões concedidas. Revogue no Health Connect.')+'</p>'+'<label class="check-line"><input type="checkbox" data-auto-health '+(db.settings.autoHealth?'checked':'')+'> '+bilingual('Refresh on open · every 4 h at most','Atualizar ao abrir · no máximo a cada 4 h')+'</label>'+form('health','<div class="check-grid">'+fields+'</div>',tr("Allow selected types"))+'<div class="row">'+button(tr("Import available data"),'health-sync',null,'refresh','tonal')+button(tr("Open Health Connect"),'health-settings',null,'gear','ghost')+'</div>':'')+
+ (compatible?historyTools()+'<p class="muted">'+bilingual('Heart rate includes daily hourly averages and workout readings. Import reads all granted types. Revoke permissions in Health Connect.','Pulso inclui médias horárias e amostras de treino. A importação lê todas as permissões concedidas. Revogue no Health Connect.')+'</p>'+'<label class="check-line"><input type="checkbox" data-auto-health '+(db.settings.autoHealth?'checked':'')+'> '+bilingual('Refresh on open · every 4 h at most','Atualizar ao abrir · no máximo a cada 4 h')+'</label>'+form('health','<div class="check-grid">'+fields+'</div>',tr("Allow selected types"))+'<div class="row">'+button(tr("Import available data"),'health-sync',null,'refresh','tonal')+(!healthState.writeExercise?button(bilingual('Allow workout sync','Permitir envio de treinos'),'write-health-perm',null,'heart','tonal'):'')+button(tr("Open Health Connect"),'health-settings',null,'gear','ghost')+'</div>':'')+
  (db.health.length?'<small>'+esc(tr('{0} imported items are stored on this device.',db.health.length))+'</small>'+button(tr("Clear imported data"),'clear-health-confirm',null,'','warn full'):''));
 }
 function refreshHealth(){
@@ -915,6 +989,13 @@ window.onNativeHealthData=(result)=>{
  }
  if(automatic&&!result.errors?.length)return;
  toast((result.items?.length||0)+tr(" records read")+(result.errors?.length?tr(" · Some record types were unavailable"):''));
+};
+window.onNativeHealthWrite=(result)=>{
+ if(result?.ok&&result.id){
+  const s=session(result.id);
+  if(s){s.hcSynced=true;save();if(ui.page==='report'&&ui.detail===s.id)render();}
+  toast(bilingual('Workout saved to Health Connect.','Treino salvo no Health Connect.'));
+ }else toast(result?.error||bilingual('Could not write workout to Health Connect.','Não foi possível enviar o treino ao Health Connect.'));
 };
 window.onNativeFileResult=(message)=>toast(tr(message));
 window.onNativeRestore=(content)=>parseRestore(content);
@@ -1057,6 +1138,36 @@ const actions={...reviewActions,...dashboardActions,...trainingActions,
  resume(){close();screen('work');},
  'discard-confirm'(){confirmAction(tr("Discard this workout?"),tr("Any sets in the active workout will be removed. Completed workouts stay in your history."),'discard',null,tr("Discard workout"));},
  discard(){db.draft=null;save();close();screen('train');},
+ 'share-report'(id){openShareDialog(id);},
+ 'share-photo'(){$('share-photo-input')?.click();},
+ 'share-photo-clear'(){shareState.photo=null;openShareDialog(shareState.sessionId);},
+ 'share-format'(){shareState.square=!shareState.square;openShareDialog(shareState.sessionId);},
+ async 'share-send'(){
+  const canvas=$('share-canvas'),s=session(shareState.sessionId);
+  if(!canvas||!s)return;
+  await drawShareCard(canvas,shareCardOptions(s));
+  const dataUrl=canvas.toDataURL('image/png');
+  const name='rep-reactor-'+s.date+'.png';
+  if(window.NativeReactor?.shareImage){NativeReactor.shareImage(dataUrl,name);return;}
+  if(navigator.share&&navigator.canShare){
+   const blob=await (await fetch(dataUrl)).blob();
+   const file=new File([blob],name,{type:'image/png'});
+   if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Rep Reactor'});return;}
+  }
+  actions['share-save']();
+ },
+ async 'share-save'(){
+  const canvas=$('share-canvas'),s=session(shareState.sessionId);
+  if(!canvas||!s)return;
+  await drawShareCard(canvas,shareCardOptions(s));
+  const dataUrl=canvas.toDataURL('image/png');
+  const name='rep-reactor-'+s.date+'.png';
+  if(window.NativeReactor?.saveFile){
+   NativeReactor.saveFile(name,'image/png','base64:'+dataUrl.slice('data:image/png;base64,'.length));
+  }else{
+   const link=document.createElement('a');link.href=dataUrl;link.download=name;link.click();
+  }
+ },
  close,
  report(id){close();showReport(id);},
  compare(){ui.comparison++;render();},
@@ -1179,6 +1290,15 @@ const actions={...reviewActions,...dashboardActions,...trainingActions,
  'delete-cardio'(id){db.cardio=db.cardio.filter(s=>s.id!==id);save();close();render();},
  health:healthDialog,
  'health-sync'(){startHealthImport(false);},
+ 'write-health-perm'(){window.NativeReactor?.requestHealth?.('["writeExercise"]');},
+ 'write-health-session'(id){
+  const s=session(id);
+  if(!s)return;
+  refreshHealth();
+  if(!healthState.writeExercise){window.NativeReactor?.requestHealth?.('["writeExercise"]');return;}
+  const cal=estimateSessionCalories(s);
+  window.NativeReactor?.writeHealthWorkout?.(JSON.stringify({id:s.id,title:sessionLabel(s),started:s.started,ended:s.ended,kcal:cal.totalKcal||0}));
+ },
  'privacy'(){window.NativeReactor?.privacy?.();},
  'health-settings'(){window.NativeReactor?.openHealthSettings();},
  'clear-health-confirm'(){confirmAction(tr("Clear imported data?"),tr("This removes copies stored in Rep Reactor."),'clear-health',null,tr("Clear data"));},
@@ -1333,6 +1453,7 @@ document.addEventListener('input',event=>{
   Object.assign(catalogViews[d.catalog],{query:field.value,limit:PAGE_SIZE});
   refreshCatalog(d.catalog);
  }
+ if(field.id==='share-dim'){shareState.dim=Number(field.value);renderSharePreview();}
 });
 document.addEventListener('change',async event=>{
  const field=event.target;
@@ -1365,6 +1486,22 @@ document.addEventListener('change',async event=>{
   if(key==='chartExercise'){ui.chartRoutine='all';ui.period='all';}
   if(key==='chartRoutine')ui.period='all';
   render();
+ }
+ if(field.id==='share-animal'){shareState.showAnimal=field.checked;renderSharePreview();return;}
+ if(field.id==='share-photo-input'){
+  const file=field.files[0];
+  if(file){
+   const reader=new FileReader();
+   reader.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{shareState.photo=img;openShareDialog(shareState.sessionId);};
+    img.onerror=()=>toast(bilingual('Could not load that photo.','Não foi possível abrir essa foto.'));
+    img.src=reader.result;
+   };
+   reader.readAsDataURL(file);
+  }
+  field.value='';
+  return;
  }
  if(field.id==='restore-file'){
   const file=field.files[0];

@@ -8,6 +8,7 @@ const glyphs = {
  'bike':'<circle cx="18.5" cy="17.5" r="3.5" /><circle cx="5.5" cy="17.5" r="3.5" /><circle cx="15" cy="5" r="1" /><path d="M12 17.5V14l-3-3 4-3 2 3h2" />',
 
  photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 5"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/>',
  grip:'<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>',
  bolt:'<path d="M13 2 4 14h7l-1 8 10-12h-7z"/>',
  home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
@@ -131,27 +132,28 @@ function graph(points, unit, color='var(--graph-pink)', floor=0, ceiling=0){
  return '<svg class="graph" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(tr('{0} trend, {1} data points',unit,valid.length))+'">'+ticks+lines+dots+labels+'</svg>';
 }
 
-function animalDoodle(name){
+function animalSvgInner(name){
  const n=(name||'').toLowerCase();
- let art='';
- if(n.includes('capybara'))art='<ellipse cx="46" cy="46" rx="26" ry="15"/><path d="M68 38c6-2 12 0 13 6s-2 11-10 11H66"/><circle cx="71" cy="42" r="1.6" fill="currentColor"/><path d="M62 32c2-4 5-4 6 0M26 58v9M36 59v8M54 59v8M62 58v9M20 45c-4 0-5 3-3 5"/><path d="M68 48c3 1 6 1 8-1"/>';
- else if(n.includes('wombat'))art='<ellipse cx="48" cy="48" rx="25" ry="16"/><circle cx="67" cy="44" r="9"/><circle cx="70" cy="42" r="1.6" fill="currentColor"/><circle cx="74" cy="46" r="2" fill="currentColor"/><path d="M62 36c-2-5 3-6 5-2M70 35c2-4 5-3 4 1M30 61v7M40 62v6M56 62v6M64 60v7"/>';
- else if(n.includes('penguin'))art='<ellipse cx="48" cy="45" rx="16" ry="22"/><ellipse cx="48" cy="48" rx="10" ry="15" opacity=".35"/><circle cx="43" cy="34" r="1.6" fill="currentColor"/><circle cx="53" cy="34" r="1.6" fill="currentColor"/><path d="M46 38l2 4 2-4zM32 42c-6 4-7 10-2 13M64 42c6 4 7 10 2 13M41 66l-5 3M55 66l5 3"/>';
- else if(n.includes('panda')||n.includes('bear'))art='<circle cx="48" cy="46" r="19"/><circle cx="34" cy="30" r="6"/><circle cx="62" cy="30" r="6"/><ellipse cx="41" cy="44" rx="4" ry="5" opacity=".35"/><ellipse cx="55" cy="44" rx="4" ry="5" opacity=".35"/><circle cx="41" cy="44" r="1.6" fill="currentColor"/><circle cx="55" cy="44" r="1.6" fill="currentColor"/><ellipse cx="48" cy="51" rx="3.5" ry="2.2" fill="currentColor"/><path d="M44 55c2 2 6 2 8 0"/>';
- else if(n.includes('gorilla'))art='<path d="M30 64c0-16 6-26 18-26s18 10 18 26"/><circle cx="48" cy="32" r="12"/><path d="M41 31h14M43 37c3 2 7 2 10 0"/><circle cx="44" cy="33" r="1.5" fill="currentColor"/><circle cx="52" cy="33" r="1.5" fill="currentColor"/><path d="M30 48c-8 4-9 12-4 17M66 48c8 4 9 12 4 17"/>';
- else if(n.includes('giraffe'))art='<path d="M44 66V38l8-18 4-8 6 2-2 6-5 19v27M36 46h18v12H36zM38 58v9M50 58v9M54 12l-2-5M58 13l1-5"/><circle cx="57" cy="17" r="1.4" fill="currentColor"/><circle cx="42" cy="51" r="2"/><circle cx="49" cy="48" r="1.8"/>';
- else if(n.includes('hippo'))art='<ellipse cx="46" cy="48" rx="23" ry="15"/><rect x="58" y="38" width="18" height="15" rx="7"/><circle cx="64" cy="43" r="1.5" fill="currentColor"/><circle cx="71" cy="46" r="1.2" fill="currentColor"/><circle cx="67" cy="46" r="1.2" fill="currentColor"/><path d="M60 38c-1-4 3-5 4-1M66 53v3M72 53v3M30 60v7M40 61v6M54 61v6"/>';
- else if(n.includes('rhino'))art='<ellipse cx="45" cy="48" rx="23" ry="15"/><path d="M64 42l12 4-2 10-12-1M74 44l6-9-2 10M70 43l3-5"/><circle cx="67" cy="46" r="1.5" fill="currentColor"/><path d="M28 59v8M38 61v6M54 61v6M62 58v9"/>';
- else if(n.includes('elephant'))art='<ellipse cx="44" cy="47" rx="22" ry="16"/><path d="M60 40c10 0 15 6 14 15 0 6 4 8 7 6"/><ellipse cx="55" cy="45" rx="8" ry="11" opacity=".35"/><circle cx="64" cy="44" r="1.6" fill="currentColor"/><path d="M66 52l6 2M28 60v8M38 62v6M52 62v6M60 60v8"/>';
- else if(n.includes('koala'))art='<circle cx="48" cy="46" r="16"/><circle cx="30" cy="40" r="8"/><circle cx="66" cy="40" r="8"/><ellipse cx="48" cy="49" rx="4.5" ry="6.5" fill="currentColor"/><circle cx="41" cy="43" r="1.6" fill="currentColor"/><circle cx="55" cy="43" r="1.6" fill="currentColor"/>';
- else if(n.includes('echidna'))art='<path d="M24 56c2-16 14-24 28-22 10 1 16 8 18 14l9 3-9 4H24z"/><path d="M30 39l-5-7M39 34l-3-8M49 33l1-8M58 36l4-7"/><circle cx="65" cy="48" r="1.5" fill="currentColor"/>';
- else if(n.includes('kangaroo'))art='<path d="M22 61c8-2 14-4 18-10 4-8 10-18 18-24l5-8 3 4 4-3-2 7c3 2 3 6-1 8l-6 1c-2 8 2 14 6 19l-10 6h12M43 58l-4 7h10"/><circle cx="63" cy="25" r="1.4" fill="currentColor"/>';
- else if(n.includes('emu')||n.includes('cassowary'))art='<ellipse cx="42" cy="48" rx="15" ry="10"/><path d="M53 43l5-19 5-4 6 2-5 3M38 57v11M46 57v11M35 68h7M43 68h7"/><circle cx="61" cy="21" r="1.4" fill="currentColor"/>';
- else if(n.includes('crocodile'))art='<path d="M16 52c10-6 22-8 36-6l24-3v7l-20 4H20z"/><path d="M58 46l2 4 3-4 3 4 3-4"/><circle cx="54" cy="43" r="1.6" fill="currentColor"/><path d="M32 54v6M48 54v6"/>';
- else if(n.includes('devil'))art='<ellipse cx="46" cy="48" rx="20" ry="13"/><circle cx="64" cy="44" r="8"/><path d="M58 37l-2-6 5 3M68 37l4-5-1 6M62 49c3 2 7 2 9-1M28 57l-6 5M34 59v7M54 59v7"/><circle cx="63" cy="43" r="1.5" fill="currentColor"/><circle cx="68" cy="43" r="1.5" fill="currentColor"/>';
- else if(n.includes('dinosaur'))art='<path d="M20 62c8-2 14-8 18-16 4-8 8-22 16-24 6-1 10 2 10 7s-5 7-10 6l-2 13c5 4 7 10 6 18H44v-7h-8v7H20z"/><circle cx="58" cy="26" r="1.5" fill="currentColor"/>';
- else art='<rect x="24" y="34" width="48" height="28" rx="10"/><circle cx="38" cy="46" r="2.2" fill="currentColor"/><circle cx="58" cy="46" r="2.2" fill="currentColor"/><path d="M41 54c4 3 10 3 14 0M34 34l-4-8M62 34l4-8"/>';
- return '<svg class="animal-doodle" viewBox="0 0 96 76" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+art+'</svg>';
+ if(n.includes('capybara'))return '<ellipse cx="46" cy="46" rx="26" ry="15"/><path d="M68 38c6-2 12 0 13 6s-2 11-10 11H66"/><circle cx="71" cy="42" r="1.6" fill="currentColor"/><path d="M62 32c2-4 5-4 6 0M26 58v9M36 59v8M54 59v8M62 58v9M20 45c-4 0-5 3-3 5"/><path d="M68 48c3 1 6 1 8-1"/>';
+ if(n.includes('wombat'))return '<ellipse cx="48" cy="48" rx="25" ry="16"/><circle cx="67" cy="44" r="9"/><circle cx="70" cy="42" r="1.6" fill="currentColor"/><circle cx="74" cy="46" r="2" fill="currentColor"/><path d="M62 36c-2-5 3-6 5-2M70 35c2-4 5-3 4 1M30 61v7M40 62v6M56 62v6M64 60v7"/>';
+ if(n.includes('penguin'))return '<ellipse cx="48" cy="45" rx="16" ry="22"/><ellipse cx="48" cy="48" rx="10" ry="15" opacity=".35"/><circle cx="43" cy="34" r="1.6" fill="currentColor"/><circle cx="53" cy="34" r="1.6" fill="currentColor"/><path d="M46 38l2 4 2-4zM32 42c-6 4-7 10-2 13M64 42c6 4 7 10 2 13M41 66l-5 3M55 66l5 3"/>';
+ if(n.includes('panda')||n.includes('bear'))return '<circle cx="48" cy="46" r="19"/><circle cx="34" cy="30" r="6"/><circle cx="62" cy="30" r="6"/><ellipse cx="41" cy="44" rx="4" ry="5" opacity=".35"/><ellipse cx="55" cy="44" rx="4" ry="5" opacity=".35"/><circle cx="41" cy="44" r="1.6" fill="currentColor"/><circle cx="55" cy="44" r="1.6" fill="currentColor"/><ellipse cx="48" cy="51" rx="3.5" ry="2.2" fill="currentColor"/><path d="M44 55c2 2 6 2 8 0"/>';
+ if(n.includes('gorilla'))return '<path d="M30 64c0-16 6-26 18-26s18 10 18 26"/><circle cx="48" cy="32" r="12"/><path d="M41 31h14M43 37c3 2 7 2 10 0"/><circle cx="44" cy="33" r="1.5" fill="currentColor"/><circle cx="52" cy="33" r="1.5" fill="currentColor"/><path d="M30 48c-8 4-9 12-4 17M66 48c8 4 9 12 4 17"/>';
+ if(n.includes('giraffe'))return '<path d="M44 66V38l8-18 4-8 6 2-2 6-5 19v27M36 46h18v12H36zM38 58v9M50 58v9M54 12l-2-5M58 13l1-5"/><circle cx="57" cy="17" r="1.4" fill="currentColor"/><circle cx="42" cy="51" r="2"/><circle cx="49" cy="48" r="1.8"/>';
+ if(n.includes('hippo'))return '<ellipse cx="46" cy="48" rx="23" ry="15"/><rect x="58" y="38" width="18" height="15" rx="7"/><circle cx="64" cy="43" r="1.5" fill="currentColor"/><circle cx="71" cy="46" r="1.2" fill="currentColor"/><circle cx="67" cy="46" r="1.2" fill="currentColor"/><path d="M60 38c-1-4 3-5 4-1M66 53v3M72 53v3M30 60v7M40 61v6M54 61v6"/>';
+ if(n.includes('rhino'))return '<ellipse cx="45" cy="48" rx="23" ry="15"/><path d="M64 42l12 4-2 10-12-1M74 44l6-9-2 10M70 43l3-5"/><circle cx="67" cy="46" r="1.5" fill="currentColor"/><path d="M28 59v8M38 61v6M54 61v6M62 58v9"/>';
+ if(n.includes('elephant'))return '<ellipse cx="44" cy="47" rx="22" ry="16"/><path d="M60 40c10 0 15 6 14 15 0 6 4 8 7 6"/><ellipse cx="55" cy="45" rx="8" ry="11" opacity=".35"/><circle cx="64" cy="44" r="1.6" fill="currentColor"/><path d="M66 52l6 2M28 60v8M38 62v6M52 62v6M60 60v8"/>';
+ if(n.includes('koala'))return '<circle cx="48" cy="46" r="16"/><circle cx="30" cy="40" r="8"/><circle cx="66" cy="40" r="8"/><ellipse cx="48" cy="49" rx="4.5" ry="6.5" fill="currentColor"/><circle cx="41" cy="43" r="1.6" fill="currentColor"/><circle cx="55" cy="43" r="1.6" fill="currentColor"/>';
+ if(n.includes('echidna'))return '<path d="M24 56c2-16 14-24 28-22 10 1 16 8 18 14l9 3-9 4H24z"/><path d="M30 39l-5-7M39 34l-3-8M49 33l1-8M58 36l4-7"/><circle cx="65" cy="48" r="1.5" fill="currentColor"/>';
+ if(n.includes('kangaroo'))return '<path d="M22 61c8-2 14-4 18-10 4-8 10-18 18-24l5-8 3 4 4-3-2 7c3 2 3 6-1 8l-6 1c-2 8 2 14 6 19l-10 6h12M43 58l-4 7h10"/><circle cx="63" cy="25" r="1.4" fill="currentColor"/>';
+ if(n.includes('emu')||n.includes('cassowary'))return '<ellipse cx="42" cy="48" rx="15" ry="10"/><path d="M53 43l5-19 5-4 6 2-5 3M38 57v11M46 57v11M35 68h7M43 68h7"/><circle cx="61" cy="21" r="1.4" fill="currentColor"/>';
+ if(n.includes('crocodile'))return '<path d="M16 52c10-6 22-8 36-6l24-3v7l-20 4H20z"/><path d="M58 46l2 4 3-4 3 4 3-4"/><circle cx="54" cy="43" r="1.6" fill="currentColor"/><path d="M32 54v6M48 54v6"/>';
+ if(n.includes('devil'))return '<ellipse cx="46" cy="48" rx="20" ry="13"/><circle cx="64" cy="44" r="8"/><path d="M58 37l-2-6 5 3M68 37l4-5-1 6M62 49c3 2 7 2 9-1M28 57l-6 5M34 59v7M54 59v7"/><circle cx="63" cy="43" r="1.5" fill="currentColor"/><circle cx="68" cy="43" r="1.5" fill="currentColor"/>';
+ if(n.includes('dinosaur'))return '<path d="M20 62c8-2 14-8 18-16 4-8 8-22 16-24 6-1 10 2 10 7s-5 7-10 6l-2 13c5 4 7 10 6 18H44v-7h-8v7H20z"/><circle cx="58" cy="26" r="1.5" fill="currentColor"/>';
+ return '<rect x="24" y="34" width="48" height="28" rx="10"/><circle cx="38" cy="46" r="2.2" fill="currentColor"/><circle cx="58" cy="46" r="2.2" fill="currentColor"/><path d="M41 54c4 3 10 3 14 0M34 34l-4-8M62 34l4-8"/>';
+}
+function animalDoodle(name){
+ return '<svg class="animal-doodle" viewBox="0 0 96 76" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+animalSvgInner(name)+'</svg>';
 }
 
 function trendGraph(points, unit, projected){
@@ -177,4 +179,99 @@ function trendGraph(points, unit, projected){
  }).join('');
  const labels=all.map((p,i)=>(i===0||i===points.length-1||p.proj)?'<text x="'+pX(i)+'" y="99" text-anchor="middle">'+esc(p.label)+'</text>':'').join('');
  return '<svg class="graph trend-mini" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(unit)+' trend">'+ticks+solid+projLine+dots+labels+'</svg>';
+}
+
+function roundRectPath(ctx,x,y,w,h,r){
+ ctx.beginPath();
+ ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function loadImageSrc(src){
+ return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=src;});
+}
+async function drawShareCard(canvas,opts){
+ const W=1080,H=opts.square?1080:1350;
+ canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext('2d');
+ ctx.clearRect(0,0,W,H);
+
+ if(opts.photo){
+  const iw=opts.photo.naturalWidth||opts.photo.width,ih=opts.photo.naturalHeight||opts.photo.height;
+  const scale=Math.max(W/iw,H/ih);
+  const dw=iw*scale,dh=ih*scale;
+  ctx.drawImage(opts.photo,(W-dw)/2,(H-dh)/2,dw,dh);
+  const dim=opts.dim??0.58;
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'rgba(16,12,22,'+(dim*0.85).toFixed(2)+')');
+  grad.addColorStop(0.45,'rgba(16,12,22,'+(dim*0.55).toFixed(2)+')');
+  grad.addColorStop(1,'rgba(16,12,22,'+Math.min(0.95,dim+0.25).toFixed(2)+')');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ }else{
+  const bg=ctx.createLinearGradient(0,0,W,H);
+  bg.addColorStop(0,'#170d24');bg.addColorStop(0.55,'#1e112d');bg.addColorStop(1,'#101826');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  const halo=ctx.createRadialGradient(W*0.5,H*0.36,30,W*0.5,H*0.36,460);
+  halo.addColorStop(0,'rgba(255,119,214,0.28)');halo.addColorStop(0.55,'rgba(187,144,255,0.10)');halo.addColorStop(1,'rgba(16,12,22,0)');
+  ctx.fillStyle=halo;ctx.fillRect(0,0,W,H);
+ }
+
+ // Top bar: brand & date
+ ctx.fillStyle='rgba(255,255,255,0.08)';
+ roundRectPath(ctx,64,56,280,58,29);ctx.fill();
+ ctx.strokeStyle='rgba(255,119,214,0.45)';ctx.lineWidth=2;ctx.stroke();
+ ctx.font='800 26px Space,Inter,sans-serif';ctx.fillStyle='#fbf3ff';ctx.textAlign='left';ctx.textBaseline='middle';
+ ctx.fillText('⚡ REP REACTOR',92,86);
+
+ ctx.font='700 26px Inter,sans-serif';ctx.fillStyle='#72e7ec';ctx.textAlign='right';
+ ctx.fillText(opts.dateText,W-64,86);
+
+ // Routine title
+ ctx.textAlign='left';ctx.fillStyle='#e8c8f3';ctx.font='700 34px Space,Inter,sans-serif';
+ ctx.fillText(opts.title,64,174,W-128);
+
+ // Centerpiece: Animal doodle + Total Load
+ const centerY=opts.square?290:360;
+ if(opts.showAnimal&&opts.animalName){
+  try{
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="384" height="304" viewBox="0 0 96 76" fill="none" stroke="#ff77d6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" color="#ff77d6">'+animalSvgInner(opts.animalName)+'</svg>';
+   const img=await loadImageSrc('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));
+   const aw=opts.square?260:320,ah=Math.round(aw*76/96);
+   ctx.drawImage(img,(W-aw)/2,centerY-ah/2,aw,ah);
+  }catch{}
+ }
+
+ const loadY=opts.showAnimal&&opts.animalName?(opts.square?475:585):(opts.square?390:470);
+ ctx.textAlign='center';
+ ctx.fillStyle='#fbf3ff';ctx.font='800 116px Space,Inter,sans-serif';
+ ctx.fillText(opts.loadText,W/2,loadY);
+ ctx.fillStyle='#b7a9c4';ctx.font='700 26px Inter,sans-serif';
+ ctx.fillText(opts.loadSub.toUpperCase(),W/2,loadY+74);
+
+ if(opts.comparisonText){
+  ctx.fillStyle='rgba(255,119,214,0.16)';
+  roundRectPath(ctx,W/2-340,loadY+110,680,64,32);ctx.fill();
+  ctx.strokeStyle='rgba(255,119,214,0.45)';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#ffc4ea';ctx.font='700 28px Space,Inter,sans-serif';
+  ctx.fillText(opts.comparisonText,W/2,loadY+143,640);
+ }
+
+ // Bottom 4-stat grid
+ const boxY=H-296,boxH=164,gap=18,cardW=(W-128-gap*3)/4;
+ opts.stats.slice(0,4).forEach((st,i)=>{
+  const x=64+i*(cardW+gap);
+  ctx.fillStyle='rgba(26,19,35,0.78)';
+  roundRectPath(ctx,x,boxY,cardW,boxH,22);ctx.fill();
+  ctx.strokeStyle='rgba(187,144,255,0.32)';ctx.lineWidth=2;ctx.stroke();
+  ctx.textAlign='center';
+  ctx.fillStyle=st.color||'#72e7ec';ctx.font='800 40px Space,Inter,sans-serif';
+  ctx.fillText(st.value,x+cardW/2,boxY+68,cardW-24);
+  ctx.fillStyle='#b7a9c4';ctx.font='700 22px Inter,sans-serif';
+  ctx.fillText(st.label,x+cardW/2,boxY+122,cardW-24);
+ });
+
+ // Footer muscles / PR tag
+ ctx.textAlign='left';ctx.fillStyle='#b7a9c4';ctx.font='600 24px Inter,sans-serif';
+ ctx.fillText(opts.footerLeft||'',64,H-64,W-340);
+ ctx.textAlign='right';ctx.fillStyle='#ff77d6';ctx.font='700 24px Space,Inter,sans-serif';
+ ctx.fillText(opts.footerRight||'repreactor',W-64,H-64);
 }

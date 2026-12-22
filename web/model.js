@@ -266,5 +266,39 @@ function records(state,session,translate=(text)=>text,displayName=(exercise)=>ex
  }
  return out;
 }
-const Reactor = {withSchedule,isStarterRoutine,dayIndex,plannedRoutine,preset,isPresetName,withCatalog,gymImages,REGIONS,TARGETS,DAYS,MODES,uid,num,todayKey,dateOf,startWeek,shiftDate,initial,working,isWeighted,entryVolume,volume,countSets,nextRoutine,history,progression,entryFor,createSession,regions,compare,best,records};
+function e1rm(kg, reps) {
+ const w=num(kg), r=num(reps);
+ if(!(w>0)||!(r>=1&&r<=30)) return null;
+ return r===1?w:+(w*(1+r/30)).toFixed(1);
+}
+function countAllRecords(state) {
+ let total=0;
+ const bestLoad=new Map(), bestReps=new Map();
+ for(const s of [...state.sessions].sort((a,b)=>a.ended-b.ended)){
+  for(const e of s.entries){
+   const sets=working(e);
+   if(!sets.length) continue;
+   const id=e.exercise.id, mode=e.exercise.mode;
+   if(!isWeighted(mode)&&mode!=='assisted'){
+    const high=Math.max(...sets.map(t=>num(t.reps)));
+    if(bestReps.has(id)&&high>bestReps.get(id)) total++;
+    bestReps.set(id,Math.max(bestReps.get(id)||0,high));
+   }else{
+    const rank=(t)=>num(t.kg)*(mode==='assisted'?-1:1);
+    const high=Math.max(...sets.map(rank));
+    if(bestLoad.has(id)&&high>bestLoad.get(id)) total++;
+    if(!bestLoad.has(id)||high>bestLoad.get(id)) bestLoad.set(id,high);
+    const map=bestReps.get(id)||new Map();
+    for(const t of sets){
+     const k=num(t.kg), r=num(t.reps);
+     if(map.has(k)&&r>map.get(k)) total++;
+     if(!map.has(k)||r>map.get(k)) map.set(k,r);
+    }
+    bestReps.set(id,map);
+   }
+  }
+ }
+ return total;
+}
+const Reactor = {withSchedule,isStarterRoutine,dayIndex,plannedRoutine,preset,isPresetName,withCatalog,gymImages,REGIONS,TARGETS,DAYS,MODES,uid,num,todayKey,dateOf,startWeek,shiftDate,initial,working,isWeighted,entryVolume,volume,countSets,nextRoutine,history,progression,entryFor,createSession,regions,compare,best,records,e1rm,countAllRecords};
 if(typeof module!=='undefined') module.exports=Reactor;

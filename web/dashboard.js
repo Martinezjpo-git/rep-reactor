@@ -2,11 +2,16 @@
 
 const healthExtra={
  lean:['Lean mass','Massa magra','kg'],bodyWater:['Body water','Água corporal','kg'],bone:['Bone mass','Massa óssea','kg'],
- active:['Active calories','Calorias ativas','kcal'],hrv:['HRV · RMSSD','VFC · RMSSD','ms'],
+ active:['Active calories','Calorias ativas','kcal'],totalCalories:['Total calories','Calorias totais','kcal'],
+ bmr:['Basal metabolic rate','Taxa metabólica basal','kcal/d'],
+ hrv:['HRV · RMSSD','VFC · RMSSD','ms'],respiratory:['Respiratory rate','Freq. respiratória','brpm'],
+ skinTemp:['Skin temp delta','Temp. da pele','°C'],
  oxygen:['Oxygen saturation','Saturação de oxigênio','%'],vo2:['VO₂ max','VO₂ máximo','ml/kg/min'],
  fat:['Body fat','Gordura corporal','%'],water:['Water logged','Água registrada','L'],
- nutrition:['Food logged','Alimentação','kcal'],protein:['Protein','Proteína','g'],floors:['Floors','Andares','']
+ nutrition:['Food logged','Alimentação','kcal'],protein:['Protein','Proteína','g'],
+ floors:['Floors','Andares',''],elevation:['Elevation gained','Elevação ganha','m']
 };
+const avgExtra=new Set(['hrv','oxygen','vo2','bmr','respiratory','skinTemp']);
 const statName=id=>bilingual(...healthExtra[id]);
 const rounded=n=>Number.isFinite(n)?Math.round(n*10)/10:undefined;
 const average=values=>values.length?rounded(sumBy(values,x=>x)/values.length):undefined;
@@ -38,7 +43,10 @@ function dailyStats(date,rows,lifts){
    stats.sleepStages={deepMin:mainSleep.deepMin||0,remMin:mainSleep.remMin||0,lightMin:mainSleep.lightMin||0,awakeMin:mainSleep.awakeMin||0,start:mainSleep.start,end:mainSleep.time};
   }
  }
- for(const id of Object.keys(healthExtra))stats[id]=total(id);
+ for(const id of Object.keys(healthExtra)){
+  const data=byType(id);
+  stats[id]=data.length?(avgExtra.has(id)?average(data.map(x=>x.value)):rounded(sumBy(data,x=>x.value))):undefined;
+ }
  if(sleepHrvRows.length){stats.sleepHrv=average(sleepHrvRows.map(x=>x.value));stats.hrv=stats.sleepHrv;}
  else{const hrvRows=byType('hrv');if(hrvRows.length)stats.hrv=average(hrvRows.map(x=>x.value));}
  const meals=byType('meal');
@@ -51,6 +59,9 @@ function dailyStats(date,rows,lifts){
   if(row)stats[key==='fatReading'?'fat':key]=rounded(row.value);
  }
  stats.meanHourlyBpm??=total('pulseDay');
+ if(Number.isFinite(stats.nutrition)&&Number.isFinite(stats.totalCalories))stats.calorieBalance=Math.round(stats.nutrition-stats.totalCalories);
+ const dayWeight=weightsBetween('',date).at(-1)?.[1]??db.settings.bodyMass;
+ if(Number.isFinite(stats.protein)&&dayWeight>=25)stats.proteinPerKg=rounded(stats.protein/dayWeight);
  return stats;
 }
 
@@ -96,13 +107,15 @@ function personalNotes(days){
  return notes.slice(0,3);
 }
 
-function dailyDashboard(){
- const days=recentDays(),today=days[0];
+function dailyDashboard(days=recentDays()){
+ const today=days[0];
  const latest=db.settings.healthSync;
  const recentRhr=today.restingBpm??days.slice(1,4).find(d=>Number.isFinite(d.restingBpm))?.restingBpm;
  const recentHrv=today.hrv??days.slice(1,4).find(d=>Number.isFinite(d.hrv))?.hrv;
+ const bal=Number.isFinite(today.calorieBalance)?' · '+bilingual('Balance','Saldo')+' '+(today.calorieBalance>0?'+':'')+fmt(today.calorieBalance)+' kcal':'';
+ const pkg=Number.isFinite(today.proteinPerKg)?' ('+fmt(today.proteinPerKg)+' g/kg)':'';
  const macros=Number.isFinite(today.nutrition)||Number.isFinite(today.protein)
-  ?'<div class="macro-strip"><small>'+bilingual('Today\'s fuel','Alimentação hoje')+': <strong>'+displayStat(today.nutrition,'kcal')+'</strong> · P '+displayStat(today.protein,'g')+' · C '+displayStat(today.carbs,'g')+' · F '+displayStat(today.fatGrams,'g')+'</small></div>':'';
+  ?'<div class="macro-strip"><small>'+bilingual('Today\'s fuel','Alimentação hoje')+': <strong>'+displayStat(today.nutrition,'kcal')+'</strong> · P '+displayStat(today.protein,'g')+pkg+' · C '+displayStat(today.carbs,'g')+' · F '+displayStat(today.fatGrams,'g')+bal+'</small></div>':'';
  return section(bilingual('Daily snapshot','Resumo diário'),button('Health Connect','health',null,'heart','ghost'))+
  '<div class="card stack daily"><div class="metrics">'+metric('moon',tr('Sleep'),displayStat(today.sleepHours,'h'))+
  metric('footprints',tr('Steps'),displayStat(today.steps))+metric('heart',tr('Resting heart rate'),displayStat(recentRhr,'bpm'))+'</div>'+
@@ -328,6 +341,9 @@ function localBodyBattery(days){
  const refHrv=base('hrv');
  if(Number.isFinite(t.hrv)&&Number.isFinite(refHrv)&&refHrv>0)charge+=clamp(((t.hrv-refHrv)/refHrv)*30,-12,12);
  if(Number.isFinite(t.stress))charge-=(t.stress-2)*4.5;
+ if(Number.isFinite(t.skinTemp)&&t.skinTemp>=0.8)charge-=4;
+ const refResp=base('respiratory');
+ if(Number.isFinite(t.respiratory)&&Number.isFinite(refResp)&&t.respiratory>=refResp+2)charge-=4;
  if(Number.isFinite(db.draft?.before))charge+=(db.draft.before-3)*5;
  const drain=liveDrainScore(t);
  const score=clamp(Math.round(charge-drain),5,100);
@@ -371,8 +387,8 @@ function batteryColor(score){
  return score>=70?'var(--green)':score>=45?'var(--cyan)':score>=25?'var(--orange)':'var(--danger)';
 }
 
-function bodyBatteryCard(){
- const days=recentDays(),st=batteryState(days),c=batteryColor(st.score);
+function bodyBatteryCard(days=recentDays()){
+ const st=batteryState(days),c=batteryColor(st.score);
  const r=34,circ=2*Math.PI*r,offset=circ*(1-st.score/100);
  const model=window.NativeReactor?.coachModel?.();
  const trendIcon=st.trend==='charging'?'↗':st.trend==='draining'?'↘':'→';

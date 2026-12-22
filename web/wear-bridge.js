@@ -14,8 +14,10 @@ function watchPosition(workout){
  return {
   entry:current.id,set:set.id,name:exerciseName(current.exercise),
   mode:current.exercise.mode,number:current.sets.indexOf(set)+1,sets:current.sets.length,
+  setStates:current.sets.map(s=>s.done?'d':s===set?'c':s.warm?'w':'u').join(''),
   target:R.num(set.reps),kg:weighted&&set.kg!==''?R.num(set.kg):null,needsLoad:weighted&&set.kg==='',
-  warm:set.warm,started:set.ended?0:set.started||0,next:next?exerciseName(next.exercise):''
+  warm:set.warm,started:set.ended?0:set.started||0,next:next?exerciseName(next.exercise):'',
+  exercises:unfinished.slice(0,8).map(e=>({id:e.id,name:exerciseName(e.exercise),done:e.sets.filter(s=>s.done).length,total:e.sets.length}))
  };
 }
 
@@ -29,6 +31,7 @@ function syncWatch(){
    session:workout?.id||'',started:workout?.started||0,rest:workout?.restEnd||0,
    workout:workout?sessionName(workout):'',current:watchPosition(workout),
    reps,completedSets:workout?R.countSets(workout):0,volume:workout?R.volume(workout):0,mass:weightsBetween("",R.todayKey()).at(-1)?.[1]??db.settings.bodyMass??null,
+   hrMax:Math.round(208-0.7*(db.settings.age||30)),
    goalMinutes:db.settings.minutes,restSeconds:db.settings.rest,language,acks:Array.isArray(db.watchAcks)?db.watchAcks:[]
   }));
  },140);
@@ -70,15 +73,25 @@ window.onWearData=(data)=>{
  let result='stale';
  let changed=null;
  let restEnd;
- if(draft?.id===data.session&&(!command.session||command.session===data.session)&&current?.entry===command.entry&&current.set===command.set){
+ if(draft?.id===data.session&&(!command.session||command.session===data.session)&&typeof command.switchEntry==='string'){
+  if(draft.entries.some(e=>e.id===command.switchEntry&&e.sets.some(s=>!s.done))){
+   draft.watchEntry=command.switchEntry;
+   result='switched';
+   changed={switchOnly:true};
+  }
+ }else if(draft?.id===data.session&&(!command.session||command.session===data.session)&&current?.entry===command.entry&&current.set===command.set){
   const selected=draft.entries.find(e=>e.id===current.entry);
   const set=selected.sets.find(s=>s.id===current.set);
   const kg=usesLoad(selected.exercise)&&Number.isFinite(command.kg)?command.kg:set.kg;
-  if(Number.isInteger(command.reps)&&command.reps>=1&&command.reps<=2147483647&&!validateSet({...set,kg,reps:command.reps},selected.exercise)){
-   changed={set,oldKg:set.kg,reps:set.reps,started:set.started,ended:set.ended};
+  const failed=typeof command.failed==='boolean'?command.failed:set.failed;
+  const rir=command.rir===''||[0,1,2,3,4].includes(command.rir)?String(command.rir):set.rir;
+  if(Number.isInteger(command.reps)&&command.reps>=(failed?0:1)&&command.reps<=2147483647&&!validateSet({...set,kg,reps:command.reps,failed},selected.exercise)){
+   changed={set,oldKg:set.kg,reps:set.reps,rir:set.rir,failed:set.failed,started:set.started,ended:set.ended};
    restEnd=draft.restEnd;
    set.kg=kg;
    set.reps=command.reps;
+   set.failed=failed;
+   set.rir=rir;
    set.done=true;
    const now=Date.now();
    const end=Number.isFinite(command.ended)&&command.ended>=draft.started&&command.ended<=now+5000?Math.min(now,command.ended):now;
@@ -100,9 +113,9 @@ window.onWearData=(data)=>{
  if(!save()){
   db.watchAcks=priorAcks;
   if(telemetry)workout.watchSummary=before;
-  if(changed){
+  if(changed&&!changed.switchOnly){
    changed.set.reps=changed.reps;
-   changed.set.kg=changed.oldKg;delete changed.set.watchPulse;
+   changed.set.kg=changed.oldKg;changed.set.rir=changed.rir;changed.set.failed=changed.failed;delete changed.set.watchPulse;
    changed.set.done=false;
    delete changed.set.loggedAt;
    if(changed.next)changed.next.kg=changed.kg;

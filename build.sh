@@ -67,22 +67,29 @@ while IFS='|' read -r group artifact version type; do
         package=$(sed -n 's/.* package="\([^"]*\)".*/\1/p' "$dir/AndroidManifest.xml")
         if [ -n "$package" ]; then packages+=("$package"); fi
     fi
-done < <(cat wear/dependencies.txt; if [ "$variant" != wear ]; then cat android/drive-dependencies.txt; fi)
+done < <({ cat wear/dependencies.txt; if [ "$variant" != wear ]; then cat android/drive-dependencies.txt; fi; } | tr -d '\r')
 
 "$tools/aapt2" compile --dir "$app_resources" -o "$build/resources.zip"
 if [ "$variant" = wear ]; then
-    "$tools/aapt2" compile res/drawable/reactor_icon.xml -o "$build"
+    icon_path=res/drawable/reactor_icon.xml
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) icon_path='res\drawable\reactor_icon.xml' ;; esac
+    "$tools/aapt2" compile "$icon_path" -o "$build"
     compiled+=(-R "$build/drawable_reactor_icon.xml.flat")
 fi
 extra=$(IFS=:; printf '%s' "${packages[*]}")
 "$tools/aapt2" link -I "$platform" "${package_args[@]}" --manifest "$manifest" "${assets[@]}" --java "$build/generated" \
     --extra-packages "$extra" --auto-add-overlay "${compiled[@]}" -R "$build/resources.zip" -o "$build/unsigned.apk"
 
-classpath=$(IFS=:; printf '%s' "${libraries[*]}")
+sep=:; bat=''
+win_path() { printf '%s' "$1"; }
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sep=';'; bat='.bat'; win_path() { cygpath -m "$1"; } ;; esac
+win_libs=()
+for lib in "${libraries[@]}"; do win_libs+=("$(win_path "$lib")"); done
+classpath=$(IFS="$sep"; printf '%s' "${win_libs[*]}")
 mapfile -d '' sources < <(find "$app_sources" wear/shared "$build/generated" -name '*.java' -print0)
-"$compiler" -encoding UTF-8 --release 17 -classpath "$platform:$classpath" -d "$build/java" "${sources[@]}"
-mapfile -d '' classes < <(find "$build/java" -name '*.class' -print0)
-"$tools/d8" --lib "$platform" --min-api "$minimum" --output "$build/dex" "${classes[@]}" "${libraries[@]}"
+"$compiler" -encoding UTF-8 --release 17 -classpath "$(win_path "$platform")$sep$classpath" -d "$build/java" "${sources[@]}"
+"${JAVA_HOME:+$JAVA_HOME/bin/}jar" cf "$(win_path "$build/app.jar")" -C "$(win_path "$build/java")" .
+"$tools/d8$bat" --lib "$(win_path "$platform")" --min-api "$minimum" --output "$(win_path "$build/dex")" "$(win_path "$build/app.jar")" "${win_libs[@]}"
 (cd "$build/dex" && zip -q -j "$build/unsigned.apk" classes*.dex)
 
 "$tools/zipalign" -p -f 4 "$build/unsigned.apk" "$build/aligned.apk"
@@ -105,8 +112,8 @@ if [[ ${3:-} == release-inputs ]]; then
     cp "$build/app.aab" "${output%.apk}.aab"
     exit 0
 fi
-"$tools/apksigner" sign --ks "$REACTOR_KEYSTORE" \
+"$tools/apksigner$bat" sign --ks "$(win_path "$REACTOR_KEYSTORE")" \
     --ks-key-alias "${REACTOR_KEY_ALIAS:-rep-reactor}" \
-    --ks-pass "file:$REACTOR_KEY_PASSWORD_FILE" --v4-signing-enabled false \
-    --out "$output" "$build/aligned.apk"
-"$tools/apksigner" verify "$output"
+    --ks-pass "file:$(win_path "$REACTOR_KEY_PASSWORD_FILE")" --v4-signing-enabled false \
+    --out "$(win_path "$output")" "$(win_path "$build/aligned.apk")"
+"$tools/apksigner$bat" verify "$(win_path "$output")"

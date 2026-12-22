@@ -362,6 +362,15 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void writeHealthWorkout(String payload) {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    HealthReader.writeWorkout(MainActivity.this, payload,
+                        java.util.concurrent.ForkJoinPool.commonPool(), result -> callback("onNativeHealthWrite", result.toString()));
+                }
+            });
+        }
+
         @JavascriptInterface public void privacy(){runOnUiThread(()->startActivity(new Intent(MainActivity.this,PrivacyActivity.class)));}
         @JavascriptInterface public void openHealthSettings() {
             runOnUiThread(() -> {
@@ -388,6 +397,34 @@ public final class MainActivity extends Activity {
                 } catch (ActivityNotFoundException ignored) {
                     exportContent = null;
                     message("No document picker is available.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void shareImage(String dataUrl, String filename) {
+            if (dataUrl == null || !dataUrl.startsWith("data:image/png;base64,")) return;
+            String cleanName = (filename == null || filename.isEmpty() ? "rep-reactor.png" : filename).replaceAll("[^a-zA-Z0-9._-]", "_");
+            files.execute(() -> {
+                try {
+                    byte[] bytes = android.util.Base64.decode(dataUrl.substring("data:image/png;base64,".length()), android.util.Base64.DEFAULT);
+                    java.io.File dir = new java.io.File(getCacheDir(), "share");
+                    if (!dir.exists()) dir.mkdirs();
+                    java.io.File file = new java.io.File(dir, cleanName);
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) { out.write(bytes); }
+                    Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, "com.repreactor.app.fileprovider", file);
+                    runOnUiThread(() -> {
+                        Intent share = new Intent(Intent.ACTION_SEND)
+                            .setType("image/png")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        try {
+                            startActivity(Intent.createChooser(share, "Share workout"));
+                        } catch (ActivityNotFoundException ignored) {
+                            message("No app available to share images.");
+                        }
+                    });
+                } catch (Exception ignored) {
+                    message("Could not prepare image to share.");
                 }
             });
         }
@@ -428,6 +465,7 @@ public final class MainActivity extends Activity {
                 try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
                     if (stream == null) throw new IOException("No output stream");
                     if(content.startsWith("xlsx:"))stream.write(android.util.Base64.decode(content.substring(5),android.util.Base64.DEFAULT));
+                    else if(content.startsWith("base64:"))stream.write(android.util.Base64.decode(content.substring(7),android.util.Base64.DEFAULT));
                     else stream.write(content.getBytes(StandardCharsets.UTF_8));
                     message("Export saved.");
                 } catch (IOException | SecurityException error) {

@@ -31,6 +31,13 @@
     <uses-permission android:name="android.permission.health.READ_BONE_MASS"/>
     <uses-permission android:name="android.permission.health.READ_BODY_WATER_MASS"/>
     <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS"/>
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED"/>
+    <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED"/>
+    <uses-permission android:name="android.permission.health.READ_SKIN_TEMPERATURE"/>
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE"/>
+    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED"/>
     <queries>
         <package android:name="com.google.android.gms"/>
     </queries>
@@ -73,6 +80,15 @@
         <activity
             android:name="com.repreactor.app.PrivacyActivity"
             android:exported="false"/>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.repreactor.app.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths"/>
+        </provider>
         <activity-alias
             android:name=".HealthPermissionUsageActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE"

@@ -11,11 +11,13 @@ const reportFields={
  carbs:['Carbs','Carboidratos','g'],fatGrams:['Dietary fat','Gordura alimentar','g'],fiber:['Fibre','Fibras','g'],
  sleepHours:['Sleep','Sono','h'],restingBpm:['Resting pulse','Pulso de repouso','bpm'],hrv:['HRV','VFC','ms'],
  steps:['Steps','Passos',''],distanceKm:['Distance','Distância','km'],active:['Active energy','Energia ativa','kcal'],
+ totalCalories:['Total burned','Gasto total','kcal'],bmr:['BMR','TMB','kcal/d'],
+ respiratory:['Respiratory rate','Freq. respiratória','brpm'],skinTemp:['Skin temp delta','Temp. da pele','°C'],elevation:['Elevation','Elevação','m'],
  loadKg:['Load','Carga','kg'],workingSets:['Working sets','Séries',''],cardioMin:['Cardio','Cardio','min']
 };
 const reportName=key=>bilingual(...reportFields[key]);
 const valued=(rows,key)=>rows.map(row=>row[key]).filter(Number.isFinite);
-const totals=new Set(['workingSets','loadKg','cardioMin','steps','distanceKm','active']);
+const totals=new Set(['workingSets','loadKg','cardioMin','steps','distanceKm','active','totalCalories','elevation']);
 const bodyFields=['weight','fat','lean','bone','bodyWater','waist','hips','chest'];
 
 function periodBounds(mode,offset){
@@ -134,7 +136,7 @@ function reviews(){
   return '<article class="card tight"><div class="between"><h3>'+reportName(key)+'</h3><strong>'+displayStat(last,unit)+'</strong></div><small>'+mode+' · '+stats.days+'/'+r.rows.length+' '+bilingual('days','dias')+(delta==null?'':' · '+(delta>0?'+':'')+fmt(delta)+' '+bilingual('vs prior','vs anterior'))+'</small>'+
    graph(series,unit||reportName(key),bodyFields.includes(key)?'var(--graph-cyan)':'var(--graph-pink)',bodyFields.includes(key)?Math.max(0,Math.floor(Math.min(...valued(r.rows,key)))-1):0)+'</article>';
  };
- const sectionKeys=[['weight','fat','lean','bone','bodyWater','waist','chest','hips'],['nutrition','protein','carbs','fatGrams','fiber'],['workingSets','loadKg','steps','distanceKm','cardioMin','active'],['sleepHours','stress','restingBpm','hrv']];
+ const sectionKeys=[['weight','fat','lean','bone','bodyWater','waist','chest','hips'],['nutrition','protein','carbs','fatGrams','fiber'],['workingSets','loadKg','steps','distanceKm','cardioMin','active','totalCalories','elevation'],['sleepHours','stress','restingBpm','hrv','respiratory','skinTemp']];
  const labels=[bilingual('Body','Corpo'),bilingual('Food','Comida'),bilingual('Activity','Atividade'),tr('Recovery')];
  const focus=ui.reportFocus||0;
  const body=sectionKeys[focus].map(plot).join('');

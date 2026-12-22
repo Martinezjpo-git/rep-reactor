@@ -236,7 +236,13 @@ pre.coach-text{max-height:40dvh;overflow:auto;font-size:12px}
 .st-rem{background:var(--cyan)}
 .st-light{background:var(--pink)}
 .st-awake{background:var(--orange)}
-.animal-doodle{width:96px;height:76px;margin:0 auto;color:var(--pink);display:block;animation:report-reveal .4s ease-out both}
+.animal-doodle{width:min(220px,56vw);height:174px;margin:0 auto 4px;color:var(--pink);display:block;filter:drop-shadow(0 6px 22px #ff77d644);animation:report-reveal .4s ease-out both}
+.share-canvas{width:100%;max-height:52dvh;object-fit:contain;border-radius:16px;border:1px solid var(--line);background:#100c16;display:block}
+.pr-banner{background:linear-gradient(125deg,#3f1b3f,#251638 65%,#192a38);border-color:#d45bb8;box-shadow:0 8px 28px #ff77d622}
+[data-theme="light"] .pr-banner{background:linear-gradient(125deg,#fce7f3,#f4ecfc 65%,#e7f6f8);border-color:#e597c8}
+.rank-bar{display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:#ffffff08;border:1px solid var(--line)}
+[data-theme="light"] .rank-bar{background:#f3f5fc}
+.trophy-pill.locked{opacity:.48;filter:grayscale(.6)}
 .workout-overview{margin-top:10px;border-color:var(--purple)}
 .macro-strip{padding:7px 10px;border-radius:10px;background:#ffffff08;border:1px solid var(--line)}
 [data-theme="light"] .macro-strip{background:#f4f6fb}

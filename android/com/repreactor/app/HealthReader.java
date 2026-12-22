@@ -10,17 +10,23 @@ import android.health.connect.ReadRecordsRequestUsingFilters;
 import android.health.connect.ReadRecordsResponse;
 import android.health.connect.TimeInstantRangeFilter;
 import android.health.connect.datatypes.ActiveCaloriesBurnedRecord;
+import android.health.connect.datatypes.BasalMetabolicRateRecord;
 import android.health.connect.datatypes.BodyFatRecord;
 import android.health.connect.datatypes.LeanBodyMassRecord;
 import android.health.connect.datatypes.BodyWaterMassRecord;
 import android.health.connect.datatypes.BoneMassRecord;
 import android.health.connect.datatypes.DistanceRecord;
+import android.health.connect.datatypes.ElevationGainedRecord;
 import android.health.connect.datatypes.FloorsClimbedRecord;
 import android.health.connect.datatypes.HeartRateVariabilityRmssdRecord;
 import android.health.connect.datatypes.HydrationRecord;
 import android.health.connect.datatypes.NutritionRecord;
 import android.health.connect.datatypes.OxygenSaturationRecord;
+import android.health.connect.datatypes.RespiratoryRateRecord;
+import android.health.connect.datatypes.SkinTemperatureRecord;
+import android.health.connect.datatypes.TotalCaloriesBurnedRecord;
 import android.health.connect.datatypes.Vo2MaxRecord;
+import android.health.connect.datatypes.units.Energy;
 import android.health.connect.datatypes.WeightRecord;
 import android.health.connect.datatypes.HeightRecord;
 import android.health.connect.datatypes.ExerciseSessionRecord;
@@ -50,7 +56,12 @@ final class HealthReader {
     static final String BACKGROUND="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND";
     private static final int PAGE_SIZE = 500;
     private static final String PREFIX = "android.permission.health.READ_";
-    private static final List<Source<?>> SOURCES = java.util.Arrays.asList(
+    static final String WRITE_EXERCISE = "android.permission.health.WRITE_EXERCISE";
+    static final String WRITE_ACTIVE = "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED";
+    private static final List<Source<?>> SOURCES = buildSources();
+
+    private static List<Source<?>> buildSources() {
+        List<Source<?>> list = new ArrayList<>(java.util.Arrays.asList(
         new Source<>("lean","LEAN_BODY_MASS",LeanBodyMassRecord.class,(result,r)->
             result.add("lean",r.getMetadata(),r.getTime(),r.getMass().getInGrams()/1000,"kg",null)),
         new Source<>("bone","BONE_MASS",BoneMassRecord.class,(result,r)->
@@ -67,8 +78,14 @@ final class HealthReader {
             result.exercise(record)),
         new Source<>("active", "ACTIVE_CALORIES_BURNED", ActiveCaloriesBurnedRecord.class, (result,r) ->
             result.activityMetric("active",r.getMetadata(),r.getStartTime(),r.getEndTime(),r.getEnergy().getInCalories()/1000,"kcal")),
+        new Source<>("totalCalories", "TOTAL_CALORIES_BURNED", TotalCaloriesBurnedRecord.class, (result,r) ->
+            result.activityMetric("totalCalories",r.getMetadata(),r.getStartTime(),r.getEndTime(),r.getEnergy().getInCalories()/1000,"kcal")),
+        new Source<>("bmr", "BASAL_METABOLIC_RATE", BasalMetabolicRateRecord.class, (result,r) ->
+            result.aggregate("bmr",r.getMetadata(),r.getTime(),r.getBasalMetabolicRate().getInWatts()*86.4/4.184,"kcal/d")),
         new Source<>("hrv", "HEART_RATE_VARIABILITY", HeartRateVariabilityRmssdRecord.class, (result,r) ->
             result.hrvSample(r.getMetadata(),r.getTime(),r.getHeartRateVariabilityMillis())),
+        new Source<>("respiratory", "RESPIRATORY_RATE", RespiratoryRateRecord.class, (result,r) ->
+            result.aggregate("respiratory",r.getMetadata(),r.getTime(),r.getRate(),"brpm")),
         new Source<>("oxygen", "OXYGEN_SATURATION", OxygenSaturationRecord.class, (result,r) ->
             result.aggregate("oxygen",r.getMetadata(),r.getTime(),r.getPercentage().getValue(),"%")),
         new Source<>("vo2", "VO2_MAX", Vo2MaxRecord.class, (result,r) ->
@@ -103,6 +120,8 @@ final class HealthReader {
         }),
         new Source<>("floors", "FLOORS_CLIMBED", FloorsClimbedRecord.class, (result,r) ->
             result.aggregate("floors",r.getMetadata(),r.getStartTime(),r.getFloors(),"floors")),
+        new Source<>("elevation", "ELEVATION_GAINED", ElevationGainedRecord.class, (result,r) ->
+            result.activityMetric("elevation",r.getMetadata(),r.getStartTime(),r.getEndTime(),r.getElevation().getInMeters(),"m")),
         new Source<>("steps", "STEPS", StepsRecord.class, (result, record) ->
             result.steps(record)),
         new Source<>("distance", "DISTANCE", DistanceRecord.class, (result, record) ->
@@ -114,7 +133,19 @@ final class HealthReader {
         }),
         new Source<>("resting", "RESTING_HEART_RATE", RestingHeartRateRecord.class, (result, record) ->
             result.aggregate("resting", record.getMetadata(), record.getTime(), record.getBeatsPerMinute(), "bpm"))
-    );
+        ));
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            list.add(new Source<>("skinTemp", "SKIN_TEMPERATURE", SkinTemperatureRecord.class, (result, r) -> {
+                var deltas = r.getDeltas();
+                if (!deltas.isEmpty()) {
+                    double sum = 0;
+                    for (var d : deltas) sum += d.getDelta().getInCelsius();
+                    result.aggregate("skinTemp", r.getMetadata(), r.getStartTime(), sum / deltas.size(), "°C");
+                }
+            }));
+        }
+        return list;
+    }
 
     static String status(Context context) {
         JSONArray permissions = new JSONArray();
@@ -122,7 +153,9 @@ final class HealthReader {
         if (available) for (Source<?> source : SOURCES) {
             if (source.allowed(context)) permissions.put(source.key);
         }
-        return json("history",context.checkSelfPermission(HISTORY)==0,"background",context.checkSelfPermission(BACKGROUND)==0,"available", available, "permissions", permissions).toString();
+        return json("history",context.checkSelfPermission(HISTORY)==0,"background",context.checkSelfPermission(BACKGROUND)==0,
+            "writeExercise",context.checkSelfPermission(WRITE_EXERCISE)==0&&context.checkSelfPermission(WRITE_ACTIVE)==0,
+            "available", available, "permissions", permissions).toString();
     }
 
     static String[] permissionsFor(String types) {
@@ -133,12 +166,60 @@ final class HealthReader {
                 String key = requested.optString(i);
                 if("history".equals(key))result.add(HISTORY);
                 if("background".equals(key))result.add(BACKGROUND);
+                if("writeExercise".equals(key)){
+                    if(!result.contains(WRITE_EXERCISE))result.add(WRITE_EXERCISE);
+                    if(!result.contains(WRITE_ACTIVE))result.add(WRITE_ACTIVE);
+                }
                 for (Source<?> source : SOURCES) {
                     if (source.key.equals(key) && !result.contains(source.permission)) result.add(source.permission);
                 }
             }
         } catch (JSONException ignored) {}
         return result.toArray(new String[0]);
+    }
+
+    static void writeWorkout(Context context, String payload, Executor executor, Consumer<JSONObject> done) {
+        HealthConnectManager manager = context.getSystemService(HealthConnectManager.class);
+        if (manager == null) {
+            done.accept(json("ok", false, "error", "Health Connect is unavailable."));
+            return;
+        }
+        if (context.checkSelfPermission(WRITE_EXERCISE) != PackageManager.PERMISSION_GRANTED) {
+            done.accept(json("ok", false, "error", "Allow workout write permission in Health Connect first."));
+            return;
+        }
+        try {
+            JSONObject obj = new JSONObject(payload);
+            String id = obj.optString("id", "session");
+            String title = obj.optString("title", "Strength training");
+            long startMs = obj.optLong("started");
+            long endMs = obj.optLong("ended");
+            double kcal = obj.optDouble("kcal", 0);
+            if (startMs <= 0 || endMs <= startMs) {
+                done.accept(json("ok", false, "error", "Invalid workout time range."));
+                return;
+            }
+            Instant start = Instant.ofEpochMilli(startMs);
+            Instant end = Instant.ofEpochMilli(endMs);
+            Metadata meta = new Metadata.Builder().setClientRecordId("rep-reactor-ex-" + id).build();
+            List<Record> records = new ArrayList<>();
+            records.add(new ExerciseSessionRecord.Builder(meta, start, end, EXERCISE_SESSION_TYPE_STRENGTH_TRAINING)
+                .setTitle(title).build());
+            if (kcal > 0 && context.checkSelfPermission(WRITE_ACTIVE) == PackageManager.PERMISSION_GRANTED) {
+                Metadata calMeta = new Metadata.Builder().setClientRecordId("rep-reactor-cal-" + id).build();
+                records.add(new ActiveCaloriesBurnedRecord.Builder(calMeta, start, end, Energy.fromCalories(kcal * 1000.0)).build());
+            }
+            manager.insertRecords(records, executor, new OutcomeReceiver<>() {
+                @Override public void onResult(android.health.connect.InsertRecordsResponse result) {
+                    done.accept(json("ok", true, "id", id));
+                }
+                @Override public void onError(HealthConnectException error) {
+                    done.accept(json("ok", false, "error", "Could not write workout to Health Connect."));
+                }
+            });
+        } catch (Exception e) {
+            done.accept(json("ok", false, "error", "Could not write workout to Health Connect."));
+        }
     }
 
     static void read(Context context, String workoutEnds, Executor executor, Consumer<JSONObject> done) {
