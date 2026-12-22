@@ -28,17 +28,22 @@ while read -r digest url; do
     else
         libraries+=("$file")
     fi
-done < "$here/dependencies.txt"
-classpath=$(IFS=:; printf '%s' "${libraries[*]}")
+done < <(tr -d '\r' < "$here/dependencies.txt")
+sep=:; bat=''
+win_path() { printf '%s' "$1"; }
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sep=';'; bat='.bat'; win_path() { cygpath -m "$1"; } ;; esac
+win_libs=()
+for lib in "${libraries[@]}"; do win_libs+=("$(win_path "$lib")"); done
+classpath=$(IFS="$sep"; printf '%s' "${win_libs[*]}")
 cp "${1:?Supply the signed Wear OS APK}" "$build/assets/rep-reactor-wear.apk"
-"$tools/apksigner" verify "$build/assets/rep-reactor-wear.apk"
+"$tools/apksigner$bat" verify "$(win_path "$build/assets/rep-reactor-wear.apk")"
 "$tools/aapt2" link -I "$platform" --manifest "$here/AndroidManifest.xml" -A "$build/assets" -o "$build/unsigned.apk"
-"$compiler" -encoding UTF-8 --release 17 -classpath "$platform:$classpath" -d "$build/java" "$here"/*.java
-mapfile -d '' classes < <(find "$build/java" -name '*.class' -print0)
-"$tools/d8" --lib "$platform" --min-api 26 --output "$build/dex" "${classes[@]}" "${libraries[@]}"
+"$compiler" -encoding UTF-8 --release 17 -classpath "$(win_path "$platform")$sep$classpath" -d "$build/java" "$here"/*.java
+"${JAVA_HOME:+$JAVA_HOME/bin/}jar" cf "$(win_path "$build/app.jar")" -C "$(win_path "$build/java")" .
+"$tools/d8$bat" --lib "$(win_path "$platform")" --min-api 26 --output "$(win_path "$build/dex")" "$(win_path "$build/app.jar")" "${win_libs[@]}"
 (cd "$build/dex" && zip -q -j "$build/unsigned.apk" classes*.dex)
 (cd "$build" && zip -q -r unsigned.apk lib)
 "$tools/zipalign" -p -f 4 "$build/unsigned.apk" "$build/aligned.apk"
-"$tools/apksigner" sign --ks "${REACTOR_KEYSTORE:?}" --ks-key-alias "${REACTOR_KEY_ALIAS:-rep-reactor}" \
-    --ks-pass "file:${REACTOR_KEY_PASSWORD_FILE:?}" --v4-signing-enabled false --out "${2:?Supply the output path}" "$build/aligned.apk"
-"$tools/apksigner" verify "$2"
+"$tools/apksigner$bat" sign --ks "$(win_path "${REACTOR_KEYSTORE:?}")" --ks-key-alias "${REACTOR_KEY_ALIAS:-rep-reactor}" \
+    --ks-pass "file:$(win_path "${REACTOR_KEY_PASSWORD_FILE:?}")" --v4-signing-enabled false --out "$(win_path "${2:?Supply the output path}")" "$(win_path "$build/aligned.apk")"
+"$tools/apksigner$bat" verify "$(win_path "$2")"
