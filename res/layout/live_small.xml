@@ -2,12 +2,12 @@
     android:orientation="horizontal" android:gravity="center_vertical"
     android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
-        <TextView android:id="@+id/live_name" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title"
+        <TextView android:id="@+id/live_name" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
             android:maxLines="1" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-        <TextView android:id="@+id/live_detail" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification"
+        <TextView android:id="@+id/live_detail" android:textAppearance="@android:style/TextAppearance.Material.Notification"
             android:maxLines="1" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="wrap_content"/>
     </LinearLayout>
-    <Chronometer android:id="@+id/live_rest" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title"
+    <Chronometer android:id="@+id/live_rest" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
         android:layout_marginHorizontal="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
     <TextView android:id="@+id/live_log" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
         android:textSize="14sp" android:gravity="center" android:paddingHorizontal="14dp" android:minWidth="64dp"
