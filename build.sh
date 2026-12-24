@@ -24,6 +24,8 @@ trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/java" "$build/dex" "$build/generated" "$build/deps"
 cache=${REACTOR_DEPS_DIR:-"${TMPDIR:-/tmp}/rep-reactor-wear-maven"}
 mkdir -p "$cache"
+lock=wear/dependencies.sha256
+[ -f "$lock" ] || : > "$lock"
 
 if [ "$variant" = wear-preview ]; then
     variant=wear
@@ -47,6 +49,15 @@ while IFS='|' read -r group artifact version type; do
             exit 1
         fi
         mv "$download" "$dest"
+    fi
+    # The first build records each library's checksum. Commit dependencies.sha256, and later builds refuse a changed file.
+    digest=$(sha256sum "$dest" | cut -d ' ' -f 1)
+    known=$(tr -d '\r' 2>/dev/null < "$lock" | awk -v name="$artifact-$version.$type" '$2 == name { print $1 }')
+    if [ -z "$known" ]; then
+        printf '%s  %s\n' "$digest" "$artifact-$version.$type" >> "$lock"
+    elif [ "$known" != "$digest" ]; then
+        echo "Checksum mismatch for $artifact-$version.$type. Delete it from $cache and check why it changed." >&2
+        exit 1
     fi
     if [ "$type" = jar ]; then
         libraries+=("$dest")

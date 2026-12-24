@@ -6,6 +6,94 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.4.0]
+
+### Added
+- **One tap logs and rates a set.** Tap the number of reps you had left (0, 1, 2, 3, 4+ or Fail). The notification has the same buttons, and the watch offers them during the rest after a set. Settings can ask on every set, on the last set of each exercise, or never.
+- **Earned weight increases are filled in**, with one tap to keep the old weight.
+- **The watch counts and logs sets by itself.** It starts listening ten seconds before rest ends, notices the set, counts it, and shows a seven-second countdown before logging. A count more than two reps from the plan waits for a tap. It is on by default, can be turned off on the watch, and is not offered for leg machines, ab exercises or single-side work, where the wrist does not show the reps.
+- **Substitutes on the exercise.** "Taken?" lists three alternatives, starting with what you used in that place before. One tap swaps and one tap undoes.
+- **Supersets.** Pair an exercise with the next one from its menu. Sets alternate, rest comes after each round, and the routine remembers the pair.
+- **Rest time per exercise.** Set it in the exercise menu, or accept the offer after adding time to a rest.
+- **Volume up logs the set** on the workout screen, if turned on in Settings. Holding it still raises the volume.
+- **Gym tag.** Write a blank NFC tag from Settings. Touching it starts today's workout.
+- **Plates per side** for barbell exercises, with your own bar weights and plates.
+- **Lighter weeks.** Today suggests one when at least half of four or more regular lifts have stalled for three sessions. The weights stay, the sets are halved, and the week does not affect later suggestions.
+- **Progress photos** with a side-by-side comparison and the measurements of those days. They stay in the app's private storage.
+- A project page in `docs/`, with a tour, a set logger to try and the test results.
+- **Automatic encrypted backup**, weekly, to a folder you choose. The four latest copies are kept.
+
+### Changed
+- An increase needs a rating of at least one rep in reserve on the last set. Earlier sets may be unrated. Before, every set had to be rated.
+- The last set logged shows the energy scale at once, and tapping it finishes the workout.
+- The log buttons stay in view and in the same place from set to set. Suggestions and substitutes moved below them.
+- The app keeps a single window. Opening it from a shared file or a tag no longer starts a second copy with its own data.
+
+### Fixed
+- The second half of a double tap could open the set that had just been logged.
+- Changing a weight and changing it back on the notification or watch lost its "set by hand" mark.
+- The old wrist counter missed or doubled most sets. On 231 recorded sets it was within one rep for 21%, even with the start and end given.
+
+## [2.3.0]
+
+### Added
+- **Goals with forecasts.** Set a target for a lift, your weight, a body measurement or workouts per week. Each goal shows the trend, the date range it points to, the pace your own date needs and the next step. A forecast appears once there is enough data (for example four weigh-ins over ten days) and says so until then. Milestones at 25, 50, 75 and 100% are celebrated.
+- **Safer weight goals.** A target below a BMI of 18.5 is refused. A date that needs more than 1% of body weight a week offers a gentler one.
+- **Body page.** Twelve body measurements with charts, history and goals.
+- **Renpho tape over Bluetooth.** Choose the parts, press the button on the tape, and each reading goes to the next part. No Renpho account is used and nothing leaves the phone. The Renpho app must be closed, because the tape accepts one connection.
+- **Import measurements from a CSV**, from the Body page or by sharing the file to Rep Reactor. Centimetres, inches, English and Portuguese headings and both date orders are read. Readings already on file are kept.
+- **Short on time.** Starts the first four exercises of the routine with two sets each.
+- Records are announced as you log, and the workout screen shows how many reps would set one. Today shows the week's progress, what is ready to go up and a recap of last week.
+- Settings has sex and measured maximum heart rate, and can hide the workout on the lock screen.
+
+### Changed
+- **The notification and watch always follow the exercise you open.** Before, a set left running in another exercise held them there.
+- **Calories were rebuilt.** The estimate covers the whole session, rests included, at 3.5 METs (5 for squats and deadlifts) above resting, and shows a range. The old one counted only the seconds under load and fell when heart rate was known. Phone and watch now show the same figure.
+- **Heart-rate zones** can use your measured maximum in place of 208 − 0.7 × age. Without either, no zone is shown. Before, a missing age was taken as 30.
+- **Estimated 1RM** is limited to sets of up to ten reps to failure, reps in reserve included.
+- The strength projection is fitted to your last sessions. Before, it always promised at least 2.5% more, even when the lift was falling.
+
+### Fixed
+- "Lowest HR" of the day was used as resting pulse.
+- Rep Reactor's own workouts, written to Health Connect, could be linked back to themselves.
+- Buttons and the rest clock broke in the middle of a word on 320-pixel screens.
+
+### Security
+- A crafted backup file could place markup in a report. Restored files are now rebuilt from a list of known fields and types, and `tests/security.py` tries markup in every field on every page.
+- Shared files are accepted only as `content:` addresses from other apps, up to 4 MB, and need confirmation.
+- The page policy also blocks forms, frames and workers. The watch installer refuses clear-text web traffic.
+- GitHub Actions are pinned to commit hashes. The build records library checksums on its first run and stops if one changes.
+
+## [2.2.0]
+
+### Added
+- **Log sets from the notification.** The workout notification shows the exercise, the set, last time's result and the rest countdown. Change the weight and reps with − and +, tap **Log**, add 30 seconds, skip the rest, undo, move to the next exercise or type `55 x 8`. The app stays closed, and the buttons work on the lock screen.
+- **Rest starts by itself** when a set is logged and the phone vibrates when it ends. Both can be turned off in Settings.
+- **One-tap logging in the app.** One exercise and one set are open at a time, filled in with your last weight and reps. The app moves to the next exercise after the last set. Hold − or + to change faster, swipe to change exercise, and undo from the message at the bottom.
+- **Start in one tap** from the home-screen widget, a long press on the app icon, the daily reminder or the routine list. The screen stays on during a workout.
+- **Watch app rebuilt.** Reps start at the plan instead of 0, so most sets need one tap. The bezel or crown changes the reps or the weight. Sets are stored on the watch until the phone confirms them. Pulse, rep counting and the rest vibration continue with the screen off. The phone opens the watch app when a workout starts.
+- **Watch Installer finds the watch.** Type the six-digit code once. The address and ports are found on the network, and later updates need no code.
+- `build-all.sh` builds, checks and optionally installs all three APKs. A GitHub Actions workflow does the same with the key in repository secrets.
+
+### Changed
+- Typing a weight no longer logs the set. Log it with the button or Done on the keyboard.
+- Energy ratings are one tap, and tapping the closing rating finishes the workout.
+- Taps during a workout save only the workout. The full history is written when something else changes.
+- Health records are indexed by type and date.
+- Back on the first screen returns to the phone while a workout is running. The exit question remains at other times.
+
+### Fixed
+- **Start rest** and **Log set** in the old notification wrote to a field that nothing read, so rest never started.
+- "vs last" compared a workout with whichever one came before it. It now uses the same routine.
+- A workout left open overnight counted every hour until it was closed. It now ends at its last set.
+- Respiratory rate, resting energy and skin temperature were added up over the day instead of averaged. Import again to correct saved days.
+- A walk or ride that touched a workout could be linked to it and supply its heart rate.
+- A plain-text Gemini reply appeared as "undefined".
+- The watch could not reach the ninth exercise of a routine.
+- The app closed when Android stopped its web view. It now reopens the page.
+- Body Battery repeated its headline as the first bullet, and long weights were cut off.
+- The privacy text said Health Connect access was read-only, although workout sync writes to it.
+
 ### Added
 - **Share Card Studio with custom photo:** Reactor Reports now include a **Share card** generator rendering 4:5 or 1:1 PNG workout cards with your total load, animal comparison doodle, sets, duration, calories, PRs, and focus muscles—with support for adding your own gym photo and adjusting background dim.
 - **Bigger animal doodles & PR celebration banner:** Enlarged the animal comparison illustrations inside Reactor Reports and added a highlighted Personal Best banner when new records are hit.

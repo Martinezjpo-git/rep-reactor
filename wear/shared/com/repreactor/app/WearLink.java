@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 final class WearLink implements DataClient.OnDataChangedListener {
     static final String PHONE = "/rep-reactor/v1/phone";
     static final String WATCH = "/rep-reactor/v1/watch";
-    private static final int MAX_PAYLOAD = 14_000;
+    private static final int MAX_PAYLOAD = 60_000;
     private final DataClient client;
     private final String incoming;
     private final String outgoing;

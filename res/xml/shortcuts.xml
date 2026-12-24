@@ -1,0 +1,7 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="start" android:enabled="true" android:icon="@drawable/reactor_icon"
+        android:shortcutShortLabel="@string/shortcut_start" android:shortcutLongLabel="@string/shortcut_start_long">
+        <intent android:action="com.repreactor.app.START" android:targetPackage="com.repreactor.app"
+            android:targetClass="com.repreactor.app.MainActivity"/>
+    </shortcut>
+</shortcuts>

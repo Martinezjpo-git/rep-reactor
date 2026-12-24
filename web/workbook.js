@@ -9,7 +9,7 @@ function column(i){
 }
 function tablesForExport(r){
  const daily=reportRows('',R.todayKey());
- const keys=['date','weight','fat','lean','bone','bodyWater','waist','hips','chest','stress','nutrition','protein','carbs','fatGrams','fiber','sugar','sodiumMg','water','sleepHours','sleepEfficiencyPct','restingBpm','meanHourlyBpm','hrv','oxygen','vo2','steps','floors','distanceKm','active','sessions','workingSets','loadKg','energy','cardioMin'];
+ const keys=['date','weight','fat','lean','bone','bodyWater',...BODY_PARTS,'stress','nutrition','protein','carbs','fatGrams','fiber','sugar','sodiumMg','water','sleepHours','sleepEfficiencyPct','restingBpm','meanHourlyBpm','hrv','oxygen','vo2','steps','floors','distanceKm','active','sessions','workingSets','loadKg','energy','cardioMin'];
  const summary=[['REP REACTOR',r.from,r.to,'Previous from',r.prior.from,'Previous to',r.prior.to],
   ['Metric','Unit','Days','Mean','Total','First','Latest','Change','Prior mean','Prior total']];
  for(const [key,stats] of Object.entries(r.summary)){
@@ -36,7 +36,7 @@ function tablesForExport(r){
   const x=ex(s.exercise);return [routineLabel(r),x?exerciseName(x):s.exercise,x?.primary,s.sets,s.kind,x?.min,x?.max,x?.step];
  }))];
  const days=[keys,...daily.map(d=>keys.map(k=>d[k]))];
- const index=[['Rep Reactor','1.7'],['Summary','Selected calendar period. All other data tabs cover all recorded dates.'],
+ const index=[['Rep Reactor','2.3'],['Summary','Selected calendar period. All other data tabs cover all recorded dates.'],
   ['Daily','Recorded days. Blank = unavailable. Weight and body mass in kg. Circumferences in cm. Stress self-rated 1–5.'],
   ['Meals','Food energy in kcal. Macros in grams. Missing meals are not zero intake.'],
   ['Activity','Imported and manual records may overlap. Distance in km.'],

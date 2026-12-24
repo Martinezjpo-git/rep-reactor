@@ -27,25 +27,32 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements LiveWorkout.Screen {
     private static final String HOST = "app.repreactor.invalid";
     private static final String ROOT = "https://" + HOST + "/";
     private static final int SAVE_FILE = 10;
     private static final int RESTORE_FILE = 11;
     private static final int HEALTH = 12;
+    private static final int IMPORT_CSV = 15;
+    private static final int MAX_CSV_BYTES = 4_000_000;
     private static final int MAX_FILE_BYTES = 100_000_000;
     private static final Set<String> ASSETS = new java.util.HashSet<>(
-        java.util.Arrays.asList("index.html", "style.css", "model.js", "visuals.js", "planner.js", "wear-bridge.js", "recovery.js", "training.js", "wellness.js", "dashboard.js", "fflate.js", "reports.js", "workbook.js", "app.js", "i18n.js", "gym-catalog.js", "exercise-images.js", "inter.woff2", "space.woff2"));
+        java.util.Arrays.asList("index.html", "style.css", "model.js", "visuals.js", "planner.js", "workout.js", "goals.js", "extras.js", "body.js", "wear-bridge.js", "recovery.js", "training.js", "wellness.js", "dashboard.js", "fflate.js", "reports.js", "workbook.js", "app.js", "i18n.js", "gym-catalog.js", "exercise-images.js", "inter.woff2", "space.woff2"));
     private static final Pattern EXERCISE_IMAGE = Pattern.compile("exercises/[a-z0-9]+(?:-[a-z0-9]+)*-(0|1|thumb)\\.jpg");
     private final ExecutorService files = Executors.newSingleThreadExecutor();
+    private TapeReader tape;
+    private AutoBackup backup;
+    private ProgressPhotos photos;
+    private GymTag gymTag;
+    private boolean volumeLogs, volumeHeld;
     private DriveReports drive;
     private GeminiCoach coach;
     private final ExecutorService coaching = Executors.newSingleThreadExecutor();
     private WebView web;
     private String exportContent;
-    private WearLink wear;
     private boolean webReady;
-    private String watchPayload;
+    private boolean visible;
+    private boolean webLost;
     private long lastBackAt;
 
     @Override public void onCreate(Bundle saved) {
@@ -53,6 +60,11 @@ public final class MainActivity extends Activity {
         if (saved != null) exportContent = saved.getString("exportContent");
         drive=new DriveReports(this,files,reply->callback("onDriveReport",JSONObject.quote(reply)));
         coach=new GeminiCoach(this,coaching,text->callback("onCoach",text==null?"null":JSONObject.quote(text)));
+        tape=new TapeReader(this,event->callback("onTape",event));
+        backup=new AutoBackup(this,files,state->callback("onBackup",JSONObject.quote(state)));
+        photos=new ProgressPhotos(this,files,()->callback("onPhotos","null"),this::message);
+        gymTag=new GymTag(this,state->callback("onGymTag",JSONObject.quote(state)));
+        if(saved!=null)photos.state(saved.getString("photo"));
         web = new WebView(this);
         web.setBackgroundColor(UiAppearance.background(UiAppearance.dark(this)));
         WebSettings settings = web.getSettings();
@@ -73,9 +85,23 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 webReady = true;
+                LiveWorkout.get(MainActivity.this).attach(MainActivity.this);
                 callback("onWearReady","null");
-                if (watchPayload != null) callback("onWearData",watchPayload);
                 resumeDraft();
+            }
+
+            // Android can stop the page to free memory. Everything is saved, so start a new one.
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                webReady = false;
+                LiveWorkout.get(MainActivity.this).detach(MainActivity.this);
+                if (web != null) {
+                    container.removeView(web);
+                    web.destroy();
+                    web = null;
+                }
+                if (visible) recreate();
+                else webLost = true;
+                return true;
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -90,6 +116,12 @@ public final class MainActivity extends Activity {
                     return blocked();
                 }
                 String asset = path.substring(1);
+                if (asset.startsWith("photos/")) {
+                    try {
+                        InputStream picture = ProgressPhotos.read(MainActivity.this, asset.substring(7));
+                        return picture == null ? blocked() : new WebResourceResponse("image/jpeg", null, picture);
+                    } catch (IOException gone) { return blocked(); }
+                }
                 boolean photo = EXERCISE_IMAGE.matcher(asset).matches();
                 if (!photo && !ASSETS.contains(asset)) return blocked();
                 String mime = photo ? "image/jpeg" : asset.endsWith(".html") ? "text/html" :
@@ -109,8 +141,6 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
-        wear = new WearLink(this,false,this::receiveWatch);
-        wear.open();
         web.loadUrl(ROOT + "index.html");
     }
 
@@ -130,13 +160,16 @@ public final class MainActivity extends Activity {
             getIntent().setAction(Intent.ACTION_MAIN);
             callback("resumeDraft","null");
         }
-        if (webReady && WorkoutAlerts.LOG_SET.equals(action)) {
-            getIntent().setAction(Intent.ACTION_MAIN);
-            callback("onWorkoutNotifAction","\"log\"");
+        if (webReady && Intent.ACTION_SEND.equals(action)) {
+            Uri shared = Build.VERSION.SDK_INT >= 33 ? getIntent().getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+                : (Uri) getIntent().getParcelableExtra(Intent.EXTRA_STREAM);
+            getIntent().setAction(Intent.ACTION_MAIN).removeExtra(Intent.EXTRA_STREAM);
+            importCsv(shared);
         }
-        if (webReady && WorkoutAlerts.REST.equals(action)) {
+        if (webReady && (WorkoutAlerts.START.equals(action)
+            || android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED.equals(action) && GymTag.TYPE.equals(getIntent().getType()))) {
             getIntent().setAction(Intent.ACTION_MAIN);
-            callback("onWorkoutNotifAction","\"rest\"");
+            callback("startPlanned","null");
         }
     }
 
@@ -147,6 +180,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle bundle) {
         super.onSaveInstanceState(bundle);
+        bundle.putString("photo", photos.state());
         if (exportContent != null && exportContent.length() < 100_000) {
             bundle.putString("exportContent", exportContent);
         }
@@ -182,10 +216,53 @@ public final class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    /**
+     * Shows measurements from a file that another app shared or the user picked. The page lists what it
+     * found and saves nothing until the user agrees. Only content: addresses are read, because a file:
+     * address could point at this app's own private files.
+     */
+    private void importCsv(Uri uri) {
+        if (uri == null || !"content".equals(uri.getScheme()) || (getPackageName() + ".fileprovider").equals(uri.getAuthority())) return;
+        files.execute(() -> {
+            try (InputStream stream = getContentResolver().openInputStream(uri)) {
+                if (stream == null) throw new IOException("No input stream");
+                ByteArrayOutputStream content = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    if (content.size() + count > MAX_CSV_BYTES) { callback("onImportText", "null"); return; }
+                    content.write(buffer, 0, count);
+                }
+                callback("onImportText", JSONObject.quote(new String(content.toByteArray(), StandardCharsets.UTF_8)));
+            } catch (IOException | RuntimeException error) {
+                message("Could not read that file.");
+            }
+        });
+    }
+
+    /** With the setting on, a short press of volume up logs the set. Holding it still raises the volume. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (!volumeLogs || web == null || event.getKeyCode() != android.view.KeyEvent.KEYCODE_VOLUME_UP) return super.dispatchKeyEvent(event);
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            volumeHeld = event.getRepeatCount() > 0;
+            if (volumeHeld) louder();
+        } else if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+            if (!volumeHeld && !event.isCanceled()) web.evaluateJavascript("window.onVolumeKey?.()===true", used -> { if (!"true".equals(used)) louder(); });
+            volumeHeld = false;
+        }
+        return true;
+    }
+    private void louder() {
+        getSystemService(android.media.AudioManager.class).adjustSuggestedStreamVolume(android.media.AudioManager.ADJUST_RAISE,
+            android.media.AudioManager.USE_DEFAULT_STREAM_TYPE, android.media.AudioManager.FLAG_SHOW_UI);
+    }
+
     private void handleBack() {
         if (web == null) { finish(); return; }
         web.evaluateJavascript("typeof reactorBack === 'function' && reactorBack()", result -> {
             if (!"true".equals(result)) {
+                // During a workout, back simply returns to the phone. The notification leads back here.
+                if (LiveWorkout.get(this).session().active()) { moveTaskToBack(true); return; }
                 long now = System.currentTimeMillis();
                 boolean pt = "pt-BR".equals(UiAppearance.settings(this).getString("language","en"));
                 if (now - lastBackAt > 2500) {
@@ -214,22 +291,30 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (wear != null) wear.refresh();
+        visible = true;
+        if (webLost) { webLost = false; recreate(); return; }
+        LiveWorkout.get(this).refresh();
+        LiveNotification.cancelRest(this);
         if(webReady)callback("receiveMorning","null");
     }
 
-    private void receiveWatch(String payload) {
-        try {
-            watchPayload = new JSONObject(payload).toString();
-            if (webReady) callback("onWearData", watchPayload);
-        } catch (org.json.JSONException ignored) {
-            // Ignore invalid payloads before passing anything to the WebView.
-        }
+    @Override protected void onPause() {
+        visible = false;
+        tape.stop();
+        gymTag.stop();
+        super.onPause();
+    }
+
+    @Override public boolean visible() { return visible; }
+    @Override public void commands(String list) { callback("onLiveCommands", list); }
+    @Override public void watch(String payload) {
+        try { callback("onWearData", new JSONObject(payload).toString()); }
+        catch (org.json.JSONException ignored) { /* Nothing malformed reaches the page. */ }
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
-        if (wear != null) wear.close();
+        LiveWorkout.get(this).detach(this);
         files.shutdown();
         coaching.shutdownNow();
         if (web != null) {
@@ -268,9 +353,51 @@ public final class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void publishWear(String payload) {
+        /** The running workout, for the notification and the watch. */
+        @JavascriptInterface public void live(String payload) {
+            runOnUiThread(() -> LiveWorkout.get(MainActivity.this).publish(payload));
+        }
+        @JavascriptInterface public void volumeKeys(boolean on) { runOnUiThread(() -> volumeLogs = on); }
+        @JavascriptInterface public void gymTag() { runOnUiThread(gymTag::write); }
+        @JavascriptInterface public String backupStatus() { return backup.status(); }
+        @JavascriptInterface public void backupSetup() { runOnUiThread(backup::setup); }
+        @JavascriptInterface public void backupWrite(String content) { if (content != null && content.length() < MAX_FILE_BYTES) backup.write(content); }
+        @JavascriptInterface public void backupOff() { runOnUiThread(backup::off); }
+        @JavascriptInterface public String photoList() { return photos.list(); }
+        @JavascriptInterface public void photoAdd(String pose, boolean camera) { runOnUiThread(() -> photos.add(pose, camera)); }
+        @JavascriptInterface public void photoDelete(String name) { photos.delete(name); }
+        @JavascriptInterface public void photoSave(String name) { runOnUiThread(() -> photos.save(name)); }
+        @JavascriptInterface public void tapeStart() { runOnUiThread(tape::start); }
+        @JavascriptInterface public void tapeStop() { runOnUiThread(tape::stop); }
+        @JavascriptInterface public void importCsv() {
             runOnUiThread(() -> {
-                if (wear != null) wear.publish(payload);
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/vnd.ms-excel"}), IMPORT_CSV);
+                } catch (ActivityNotFoundException ignored) {
+                    message("No document picker is available.");
+                }
+            });
+        }
+        @JavascriptInterface public void openWatch() {
+            runOnUiThread(() -> LiveWorkout.openWatch(getApplicationContext()));
+        }
+        @JavascriptInterface public void keepAwake(boolean on) {
+            runOnUiThread(() -> {
+                int flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+                if (on) getWindow().addFlags(flag); else getWindow().clearFlags(flag);
+            });
+        }
+        /** Opens the installer app, or the page to download it from. */
+        @JavascriptInterface public void watchInstaller() {
+            runOnUiThread(() -> {
+                Intent installer = getPackageManager().getLaunchIntentForPackage("com.repreactor.watchinstaller");
+                try {
+                    startActivity(installer != null ? installer : new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/Martinezjpo-git/rep-reactor/releases/latest")));
+                } catch (ActivityNotFoundException ignored) {
+                    message("No browser is available.");
+                }
             });
         }
 
@@ -445,6 +572,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == TapeReader.PERMISSION) tape.answered();
         if (request == 13) callback("refreshAlerts","null");
         if (request == HEALTH) callback("onNativeHealthPermission", "null");
     }
@@ -453,6 +581,11 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if(request==DriveReports.AUTHORIZE){drive.finish(result==RESULT_OK?data:null);return;}
+        if (request == IMPORT_CSV) { importCsv(uri); return; }
+        if (request == AutoBackup.FOLDER) { backup.folder(uri); return; }
+        if (request == ProgressPhotos.TAKE) { photos.taken(result == RESULT_OK); return; }
+        if (request == ProgressPhotos.PICK) { photos.picked(uri); return; }
+        if (request == ProgressPhotos.SAVE) { photos.saved(uri); return; }
         if (request == SAVE_FILE) {
             String content = exportContent;
             exportContent = null;
@@ -486,7 +619,9 @@ public final class MainActivity extends Activity {
                         }
                         content.write(buffer, 0, count);
                     }
-                    callback("onNativeRestore", JSONObject.quote(new String(content.toByteArray(), StandardCharsets.UTF_8)));
+                    byte[] file = content.toByteArray();
+                    if (BackupVault.sealed(file)) runOnUiThread(() -> backup.open(file, text -> callback("onNativeRestore", JSONObject.quote(text))));
+                    else callback("onNativeRestore", JSONObject.quote(new String(file, StandardCharsets.UTF_8)));
                 } catch (IOException | SecurityException error) {
                     message("Could not read the backup.");
                 }

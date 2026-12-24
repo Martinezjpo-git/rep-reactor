@@ -2,7 +2,7 @@
 
 ## Prepare two tracks
 
-Use one Play Console app for com.repreactor.app. The Android phone build uses version code 604 and Wear OS uses 605. Both target API 36. Check the package is available to your verified developer account and both codes exceed any previous uploads. Use new codes for future uploads. Add Wear OS under form factors and use its dedicated track. The watch requires a paired phone. Never submit the helper installer, preview apps or unsigned files.
+Use one Play Console app for com.repreactor.app. The Android phone build uses version code 640 and Wear OS uses 641. Both declare a foreground service of type health for the running workout, which Play asks you to describe under App content. Both target API 36. Check the package is available to your verified developer account and both codes exceed any previous uploads. Use new codes for future uploads. Add Wear OS under form factors and use its dedicated track. The watch requires a paired phone. The phone also asks for Nearby devices to read a measuring tape, declared `neverForLocation`, and uses NFC to write a tag. Never submit the helper installer, preview apps or unsigned files.
 
 ## Keep the keys separate
 

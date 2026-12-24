@@ -58,6 +58,8 @@ final class HealthReader {
     private static final String PREFIX = "android.permission.health.READ_";
     static final String WRITE_EXERCISE = "android.permission.health.WRITE_EXERCISE";
     static final String WRITE_ACTIVE = "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED";
+    // Readings that repeat through the day. Everything else adds up.
+    private static final java.util.Set<String> AVERAGED = java.util.Set.of("hrv","sleepHrv","vo2","bmr","respiratory","skinTemp");
     private static final List<Source<?>> SOURCES = buildSources();
 
     private static List<Source<?>> buildSources() {
@@ -423,7 +425,6 @@ final class HealthReader {
         final List<JSONObject> activities;
         final List<long[]> sleepWindows;
         final Map<String, List<Long>> sleepHrByDay = new LinkedHashMap<>();
-        final Map<String, Long> minHrByDay = new LinkedHashMap<>();
         Records(java.util.NavigableSet<Long> ends, java.util.NavigableMap<Long,Long> lifts, List<JSONObject> activities, List<long[]> sleepWindows) {
             this.activities=activities;
             this.sleepWindows=sleepWindows;
@@ -513,8 +514,6 @@ final class HealthReader {
             String rKey = source + "|" + day;
             if (inSleep(sample)) {
                 sleepHrByDay.computeIfAbsent(rKey, k -> new ArrayList<>()).add(bpm);
-            } else if (bpm <= 90) {
-                minHrByDay.merge(rKey, bpm, Math::min);
             }
             JSONObject activity=containing(metadata,sample,sample);
             if(activity!=null)try {
@@ -575,7 +574,7 @@ final class HealthReader {
             for (JSONObject session : sessions) items.put(session);
             for (Map.Entry<String, Daily> entry : daily.entrySet()) {
                 Daily row = entry.getValue();
-                boolean average = row.unit.equals("bpm") || row.unit.equals("%") || row.type.equals("hrv") || row.type.equals("sleepHrv") || row.type.equals("vo2");
+                boolean average = row.unit.equals("bpm") || row.unit.equals("%") || AVERAGED.contains(row.type);
                 double value = average ? row.sum / row.count : row.sum;
                 items.put(item(entry.getKey(), row.type, row.source, row.time, value, row.unit, null));
             }
@@ -587,12 +586,6 @@ final class HealthReader {
                 String[] parts = e.getKey().split("\\|", 2);
                 Instant t = java.time.LocalDate.parse(parts[1]).atStartOfDay(zone).plusHours(6).toInstant();
                 items.put(item("resting-hr:" + parts[0] + ":" + parts[1], "restingDerived", parts[0], t, rhr, "bpm", "Sleep HR"));
-            }
-            for (Map.Entry<String, Long> e : minHrByDay.entrySet()) {
-                if (sleepHrByDay.containsKey(e.getKey())) continue;
-                String[] parts = e.getKey().split("\\|", 2);
-                Instant t = java.time.LocalDate.parse(parts[1]).atStartOfDay(zone).plusHours(6).toInstant();
-                items.put(item("resting-hr:" + parts[0] + ":" + parts[1], "restingDerived", parts[0], t, e.getValue(), "bpm", "Lowest HR"));
             }
         }
 

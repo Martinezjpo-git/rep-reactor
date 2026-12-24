@@ -4,13 +4,17 @@ function recoveryEvents(){
  const sets=db.sessions.flatMap(workout=>workout.entries.flatMap(e=>e.sets.filter(s=>s.done&&s.started&&s.ended>s.started)
   .map(s=>({end:s.ended,start:s.started,label:exerciseName(e.exercise)}))));
  const workouts=db.sessions.map(s=>({end:s.ended,start:s.started,label:sessionLabel(s)}));
- const imported=db.health.filter(s=>s.type==='exercise').map(s=>({end:s.time+s.value*60000,start:s.time,label:tr(s.label||'Exercise')}));
+ const imported=healthOf('exercise').map(s=>({end:s.time+s.value*60000,start:s.time,label:tr(s.label||'Exercise')}));
  return [...sets,...workouts,...imported].sort((a,b)=>b.end-a.end);
 }
 
 function postExercise(event, all, samples){
  const next=all.reduce((time,item)=>item!==event&&item.start>=event.end?Math.min(time,item.start):time,Infinity);
- const window=samples.filter(s=>s.time>=event.end-15000&&s.time<=Math.min(event.end+185000,next-1));
+ // Samples are sorted by time, so jump to the first one that matters.
+ let low=0,high=samples.length;
+ while(low<high){const mid=(low+high)>>1;if(samples[mid].time<event.end-15000)low=mid+1;else high=mid;}
+ const until=Math.min(event.end+185000,next-1),window=[];
+ for(let i=low;i<samples.length&&samples[i].time<=until;i++)window.push(samples[i]);
  const sources=[...new Set(window.map(s=>s.source))];
  for(const source of sources){
   const readings=window.filter(s=>s.source===source).sort((a,b)=>a.time-b.time);
@@ -28,7 +32,7 @@ function postExercise(event, all, samples){
 
 function recoveryCard(){
  const events=recoveryEvents();
- const samples=db.health.filter(s=>s.type==='heart-window');
+ const samples=[...healthOf('heart-window')].sort(byTime);
  const results=events.slice(0,150).map(e=>postExercise(e,events,samples)).filter(Boolean);
  const titles=tr('Post-exercise heart rate');
  if(!results.length)return section(titles)+empty('heart',tr('No recovery measurements yet'),tr('Import heart rate and exercise sessions. Recovery needs a reading near the end and another during the rest period.'));
@@ -61,18 +65,7 @@ function beginSet(token){
  set.started=Date.now();
  delete set.ended;
  delete workout.restEnd;
+ focusEntry(workout,workout.focusId?e.id:'');
  workout.watchEntry=e.id;
  updateWork();
-}
-
-function closeEffort(set,workout,end=Date.now()){
- if(set.started&&!set.ended&&end>=set.started)set.ended=end;
- workout.restEnd=(set.ended||end)+db.settings.rest*1000;
-}
-
-function setTimerControl(e,set,token){
- if(ui.editSession||set.done)return set.started&&set.ended?'<small class="set-effort">'+esc(tr('Effort duration'))+' · '+secondsText(Math.round((set.ended-set.started)/1000))+'</small>':'';
- if(set.started&&set.ended)return '<small class="set-effort">'+esc(tr('Effort duration'))+' · '+secondsText(Math.round((set.ended-set.started)/1000))+'</small>';
- if(set.started)return '<div class="row set-effort"><strong data-effort-start="'+set.started+'">00:00</strong>'+button(tr('End set'),'done',token,'check','primary')+'</div>';
- return '<div class="set-effort">'+button(tr('Start set'),'begin-set',token,'timer','ghost')+'</div>';
 }

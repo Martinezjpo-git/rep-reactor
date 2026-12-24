@@ -1,11 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.repreactor.app" android:versionCode="605" android:versionName="1.7.0">
+    package="com.repreactor.app" android:versionCode="641" android:versionName="2.4.0">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.heartrate" android:required="false" />
     <uses-permission android:name="android.permission.BODY_SENSORS" android:maxSdkVersion="35" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <queries><package android:name="com.google.android.gms" /></queries>
     <application android:label="Rep Reactor Watch" android:icon="@drawable/reactor_icon"
         android:theme="@style/WatchTheme" android:allowBackup="false"
@@ -14,7 +20,15 @@
         <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version" />
         <activity android:name="com.google.android.gms.common.api.GoogleApiActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <activity android:name=".WatchActivity" android:exported="true">
+        <service android:name=".WatchService" android:foregroundServiceType="health" android:exported="false" />
+        <activity android:name=".WatchActivity" android:exported="true" android:launchMode="singleTask">
+            <!-- The phone opens this when a workout starts. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="repreactor" android:host="workout" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

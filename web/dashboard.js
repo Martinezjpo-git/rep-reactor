@@ -27,7 +27,8 @@ function dailyStats(date,rows,lifts){
  const pulse=byType('pulseHour'),movement=byType('hour');
  const peak=movement.slice().sort((a,b)=>b.value-a.value)[0];
  const sleep=byType('sleep');
- const restingRows=byType('resting'),derivedResting=byType('restingDerived');
+ // The lowest daytime pulse is not a resting pulse, so only sleep-derived values stand in.
+ const restingRows=byType('resting'),derivedResting=byType('restingDerived').filter(r=>r.label!=='Lowest HR');
  const restingVal=restingRows.length?average(restingRows.map(x=>x.value)):(derivedResting.length?average(derivedResting.map(x=>x.value)):undefined);
  const sleepHrvRows=byType('sleepHrv');
  const stats={date,stress:db.measurements?.[date]?.stress,sleepHours:rounded(total('sleep')/60),steps:total('steps'),distanceKm:total('distance'),
@@ -66,9 +67,7 @@ function dailyStats(date,rows,lifts){
 }
 
 function recentDays(){
- const map=new Map(Array.from({length:28},(_,i)=>[daysAgo(i),[]]));
- for(const row of db.health)map.get(row.date)?.push(row);
- return [...map].map(([date,rows])=>dailyStats(date,rows,db.sessions.filter(x=>x.date===date)));
+ return Array.from({length:28},(_,i)=>daysAgo(i)).map(date=>dailyStats(date,healthOn(date),db.sessions.filter(x=>x.date===date)));
 }
 
 function personalNotes(days){
@@ -144,7 +143,7 @@ function cardioSummary(row){
 }
 function activityReport(row){
  const a=cardioSummary(row);
- const peers=separatedActivities(db.health).filter(h=>h.time<row.time&&cardioSummary(h).activity===a.activity).slice(0,5);
+ const peers=separatedActivities(healthOf('exercise')).filter(h=>h.time<row.time&&cardioSummary(h).activity===a.activity).slice(0,5);
  const typical=average(peers.map(h=>h.value));
  const pace=a.km>0&&a.minutes>0?rounded(a.km*60/a.minutes):undefined;
  const detail=[displayStat(a.minutes,'min'),displayStat(a.km,'km'),displayStat(pace,'km/h'),displayStat(a.steps,tr('steps')),displayStat(a.activeKcal,'kcal')].filter(x=>x!=='—');
@@ -155,7 +154,7 @@ function activityReport(row){
 
 function dailyReport(offset=0){
  ui.dailyOffset=clamp(offset,0,27);
- const day=recentDays()[ui.dailyOffset],rows=db.health.filter(r=>r.date===day.date);
+ const day=recentDays()[ui.dailyOffset],rows=healthOn(day.date);
  const series=type=>{
   const items=preferred(rows.filter(x=>x.type===type));
   return Array.from({length:24},(_,i)=>{
@@ -197,8 +196,8 @@ function estimateSetEffort(s,e,t,pulse){
   return {level:2,label:r+' RIR',inferred:false};
  }
  let score=3,signals=0;
- const age=db.settings.age||30,maxHr=208-0.7*age;
- if(pulse?.peak||pulse?.mean){
+ const maxHr=maxHeartRate();
+ if(maxHr&&(pulse?.peak||pulse?.mean)){
   const pct=(pulse.peak||pulse.mean)/maxHr;
   score=pct>=0.85?5:pct>=0.75?4:pct>=0.65?3:2;
   signals++;
@@ -219,8 +218,8 @@ function estimateSetEffort(s,e,t,pulse){
 function liftSummary(s){
  const match=linkedSession(s,matchesFor(s));
  const samples=match
-  ?db.health.filter(h=>h.type==='heart-window'&&h.source===match.source&&h.time>=match.time-15000&&h.time<=match.time+match.value*60000+15000)
-  :db.health.filter(h=>h.type==='heart-window'&&h.time>=s.started-15000&&h.time<=s.ended+15000);
+  ?healthOf('heart-window').filter(h=>h.source===match.source&&h.time>=match.time-15000&&h.time<=match.time+match.value*60000+15000)
+  :healthOf('heart-window').filter(h=>h.time>=s.started-15000&&h.time<=s.ended+15000);
  const windows=new Map();
  const setMetrics=new Map();
  let last=s.started;
@@ -285,6 +284,8 @@ function coachingDataset(){
   days:series,todayByLocalHour:{steps:byHour('hour'),meanBpm:byHour('pulseHour')},
   importedSessions:separatedActivities(db.health.filter(recent)).slice(0,60).map(cardioSummary),
   manualCardio:db.cardio.filter(recent).slice(-30).map(cardioSummary),
+  goals:(db.goals||[]).map(g=>{const s=goalState(g);return {goal:goalTitle(g),current:rounded(s.current),status:s.status,by:g.by||undefined,trendPerWeek:rounded(s.perWeek)};}),
+  measurementsCm:Object.fromEntries(BODY_PARTS.map(p=>[p,measureSeries(p).at(-1)?.[1]]).filter(([,v])=>v)),
   strength:history.slice(0,14).map(liftSummary)
  };
 }
@@ -394,7 +395,7 @@ function bodyBatteryCard(days=recentDays()){
  const trendIcon=st.trend==='charging'?'↗':st.trend==='draining'?'↘':'→';
  const ai=st.ai;
  const headline=ai?.headline||(ai?.plain?ai.plain.split(/(?<=[.!?])\s+/)[0]:personalNotes(days)[0]);
- const bullets=ai?.today?.length?ai.today:personalNotes(days).slice(0,3);
+ const bullets=ai?.today?.length?ai.today:personalNotes(days).slice(ai?0:1,3);
  const meta=st.isAi
   ?(bilingual('AI · ','IA · ')+timeLabel(ai.time)+(st.liveDelta>0?bilingual(' · live -'+st.liveDelta,' · ao vivo -'+st.liveDelta):bilingual(' · live',' · ao vivo')))
   :bilingual('Live estimate · tap AI to supercharge','Estimativa ao vivo · toque em IA para turbinar');
@@ -449,7 +450,7 @@ function coachDialog(){
  let summary=JSON.stringify(dataset,null,1);
  if(summary.length>100000)summary=JSON.stringify(dataset);
  const ai=reviewRequest?null:activeCoach();
- const displayAnswer=reviewRequest?coachAnswer:(coachAnswer&&!parseCoachReply(coachAnswer)?coachAnswer:ai?(ai.headline+'\n\n'+(ai.today||[]).map(x=>'• '+x).join('\n')+(ai.train?'\n\nTrain: '+ai.train:'')+(ai.recovery?'\nRecovery: '+ai.recovery:'')+(ai.nutrition?'\nFuel: '+ai.nutrition:'')):coachAnswer);
+ const displayAnswer=reviewRequest?coachAnswer:(coachAnswer&&!parseCoachReply(coachAnswer)?coachAnswer:ai?.plain?ai.plain:ai?(ai.headline+'\n\n'+(ai.today||[]).map(x=>'• '+x).join('\n')+(ai.train?'\n\nTrain: '+ai.train:'')+(ai.recovery?'\nRecovery: '+ai.recovery:'')+(ai.nutrition?'\nFuel: '+ai.nutrition:'')):coachAnswer);
  modal(bilingual('Gemini coach','Treinador Gemini'),'<div class="stack"><p>'+bilingual(
   'Review the selected summary, including exercise names. Notes, API key and raw pulse samples are excluded. Only send information you are comfortable sharing with Google.',
   'Revise o resumo selecionado, incluindo nomes de exercícios. O resumo exclui notas, chave e amostras brutas. Envie somente o que quiser compartilhar com o Google.')+'</p>'+
@@ -518,7 +519,7 @@ function updateWidget(){
  clearTimeout(widgetTimer);
  widgetTimer=setTimeout(()=>{
   const date=R.todayKey(),today=db.sessions.filter(s=>s.date===date);
-  const stats=dailyStats(date,db.health.filter(h=>h.date===date),today);
+  const stats=dailyStats(date,healthOn(date),today);
   const live=db.draft;
   const st=batteryState();
   const snapshot={date,live:!!live,battery:st.score,
@@ -532,7 +533,7 @@ function updateWidget(){
   else if(today.length)snapshot[date]=tr('Session complete');
   NativeReactor.widget(JSON.stringify(snapshot));
   if(morningStatus().ai)NativeReactor.morningContext?.(JSON.stringify(morningTraining()));
- },180);
+ },db.draft?1500:180);
 }
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&ui.page==='today'&&!$('dialog').open){render();updateWidget();}

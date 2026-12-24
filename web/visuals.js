@@ -34,6 +34,11 @@ const glyphs = {
  spark:'<path d="m12 2 2 7 7 3-7 3-2 7-3-7-7-3 7-3zM20 2v5m-2-3h5"/>',
  refresh:'<path d="M20 7a9 9 0 0 0-15-2L3 8m0-5v5h5m-4 9a9 9 0 0 0 15 2l2-3m0 5v-5h-5"/>',
  notes:'<path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h4"/>',
+ watch:'<circle cx="12" cy="12" r="6"/><path d="M12 10v2l1 1M9 6.6 9.7 3h4.6l.7 3.6M9 17.4l.7 3.6h4.6l.7-3.6"/>',
+ more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/>',
+ play:'<path d="M7 4.5v15l12-7.5z"/>',
+ target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+ ruler:'<path d="M3 8h18v8H3zM7 8v4m4-4v3m4-3v4m4-4v3"/>',
  radio:'<circle cx="12" cy="12" r="2"/><path d="M6.4 6.4a8 8 0 0 0 0 11.2m11.2 0a8 8 0 0 0 0-11.2M3 3a13 13 0 0 0 0 18m18 0a13 13 0 0 0 0-18"/>'
 };
 const icon = (name) => '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(glyphs[name]||glyphs.bolt)+'</svg>';

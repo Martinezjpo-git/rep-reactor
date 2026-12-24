@@ -151,8 +151,13 @@ function history(state, exercise, routine, exclude='') {
   .sort((a,b)=>b.ended-a.ended)
   .flatMap(session=>session.entries.filter(e=>e.exercise.id===exercise && working(e).length).map(entry=>({session,entry})));
 }
+/* A lighter week is a rest, so it says nothing about the next weight. */
+const planHistory = (state, id) => {
+ const all=history(state,id), full=all.filter(h=>!h.session.light);
+ return full.length?full:all;
+};
 function progression(state, exercise, planned, translate=(text,...values)=>text.replace(/\{(\d+)\}/g,(_,i)=>values[i]), format=String) {
- const source = history(state,exercise.id)[0];
+ const source = planHistory(state,exercise.id)[0];
  if(!source) return {title:translate('Set a baseline'),detail:translate('Choose a comfortable starting point and log your working sets.')};
  const sets = working(source.entry);
  const effective = sets.slice(0,planned);
@@ -165,31 +170,41 @@ function progression(state, exercise, planned, translate=(text,...values)=>text.
  if(strain) return {title:translate('Hold steady'),detail:translate('A set reached failure or zero reps in reserve.'),from,weight};
  if(!isSame && (isWeighted(exercise.mode)||exercise.mode==='assisted')) return {title:translate('Repeat your set loads'),detail:translate('Your last session used several loads. Compare sets individually before increasing.'),from};
  const reached = effective.length>=planned && effective.every(s=>num(s.reps)>=exercise.max);
- const reserve = effective.every(s=>s.rir!==''&&s.rir!=null&&num(s.rir)>=1);
+ // The last set is the hardest one, so its rating decides. Earlier ratings may be missing but not lower.
+ const rated = s=>s.rir!==''&&s.rir!=null;
+ const reserve = effective.length>0&&rated(effective.at(-1)) && effective.every(s=>!rated(s)||num(s.rir)>=1);
  if(reached && reserve && exercise.step>0 && (isWeighted(exercise.mode)||exercise.mode==='assisted')){
   const proposed = +(weight+(exercise.mode==='assisted'?-exercise.step:exercise.step)).toFixed(3);
   if(proposed>=0 && proposed!==weight) return {title:exercise.mode==='assisted'?translate('Use less assistance'):translate('Increase the weight'),detail:translate('{0} → {1} kg. Aim for {2}–{3} reps.',format(weight),format(proposed),exercise.min,exercise.max),from,weight:proposed,increase:true};
  }
  if(reached){
-  const detail = !reserve?translate('Log at least one rep in reserve on each working set to confirm the next increase.'):translate('You reached the top of your range. Repeat it, or adjust the target in the exercise library.');
+  const detail = !reserve?translate('Log at least one rep in reserve on your last set to confirm the next increase.'):translate('You reached the top of your range. Repeat it, or adjust the target in the exercise library.');
   return {title:translate('Confirm the top of your range'),detail,from,weight};
  }
  return {title:exercise.mode==='timed'?translate('Build time'):translate('Build reps'),detail:translate('Keep the same setup. Aim to add {0} where you have room.',exercise.mode==='timed'?translate('a few seconds'):translate('one clean rep')),from,weight};
 }
-function entryFor(state, exercise, slot) {
- const last = history(state,exercise.id)[0]?.entry;
+function entryFor(state, exercise, slot, light=false) {
+ const last = planHistory(state,exercise.id)[0]?.entry;
  const previous = last ? working(last) : [];
  const sets = Array.from({length:slot.sets},(_,i)=>{
   const prior = previous[i] || previous.at(-1);
   return {id:uid(),kg:prior?.kg??'',reps:prior?.reps??exercise.min,rir:'',failed:false,done:false,warm:slot.kind==='warmup'};
  });
- return {id:uid(),slotId:slot.id,exercise:{...exercise,secondary:[...exercise.secondary]},sets,note:last?.note||exercise.note||'',kind:slot.kind};
+ // An increase that was earned last time is filled in, and the old weight is kept for one tap back.
+ const plan = !light && last && slot.kind!=='warmup' && state.settings.autoIncrease!==false ? progression(state,exercise,Math.max(1,slot.sets)) : null;
+ const raised = plan?.increase ? {raisedFrom:num(previous[0]?.kg)} : {};
+ if(plan?.increase) for(const set of sets){ set.kg=plan.weight; set.reps=exercise.min; }
+ return {id:uid(),slotId:slot.id,exercise:{...exercise,secondary:[...exercise.secondary]},sets,note:last?.note||exercise.note||'',kind:slot.kind,...(slot.superset?{superset:slot.superset}:{}),...raised};
 }
-function createSession(state, routine) {
+/* A short session keeps the first four exercises at two sets each. */
+function createSession(state, routine, short=false) {
+ // During a lighter week the weights stay and the sets are halved.
+ const light=!!state.settings.lightUntil&&todayKey()<=state.settings.lightUntil;
  return {id:uid(),routine:routine?.id||'Free',name:routine?.name||'Freestyle',customTitle:routine?.customTitle||false,date:todayKey(),started:Date.now(),ended:null,before:null,after:null,note:'',
-  entries:(routine?.slots||[]).filter(slot=>slot.kind==='work').flatMap(slot=>{
+  ...(short?{short:true}:{}),...(light?{light:true}:{}),
+  entries:(routine?.slots||[]).filter(slot=>slot.kind==='work').slice(0,short?4:undefined).map(slot=>short?{...slot,sets:Math.min(2,slot.sets)}:slot).map(slot=>light?{...slot,sets:Math.ceil(slot.sets/2)}:slot).flatMap(slot=>{
    const ex=state.exercises.find(x=>x.id===slot.exercise);
-   return ex?[entryFor(state,ex,slot)]:[];
+   return ex?[entryFor(state,ex,slot,light)]:[];
   })};
 }
 function regions(sessions, displayName=(exercise)=>exercise.name) {
@@ -266,9 +281,10 @@ function records(state,session,translate=(text)=>text,displayName=(exercise)=>ex
  }
  return out;
 }
-function e1rm(kg, reps) {
- const w=num(kg), r=num(reps);
- if(!(w>0)||!(r>=1&&r<=30)) return null;
+/* Epley. Studies find rep-based estimates hold up to about 10 reps to failure, so there is none beyond that. */
+function e1rm(kg, reps, rir='') {
+ const w=num(kg), r=num(reps)+(rir===''||rir==null?0:num(rir));
+ if(!(w>0)||!(num(reps)>=1)||r>10) return null;
  return r===1?w:+(w*(1+r/30)).toFixed(1);
 }
 function countAllRecords(state) {
@@ -300,5 +316,5 @@ function countAllRecords(state) {
  }
  return total;
 }
-const Reactor = {withSchedule,isStarterRoutine,dayIndex,plannedRoutine,preset,isPresetName,withCatalog,gymImages,REGIONS,TARGETS,DAYS,MODES,uid,num,todayKey,dateOf,startWeek,shiftDate,initial,working,isWeighted,entryVolume,volume,countSets,nextRoutine,history,progression,entryFor,createSession,regions,compare,best,records,e1rm,countAllRecords};
+const Reactor = {withSchedule,isStarterRoutine,dayIndex,plannedRoutine,preset,isPresetName,withCatalog,gymImages,REGIONS,TARGETS,DAYS,MODES,uid,num,todayKey,dateOf,startWeek,shiftDate,initial,working,isWeighted,entryVolume,volume,countSets,nextRoutine,history,planHistory,progression,entryFor,createSession,regions,compare,best,records,e1rm,countAllRecords};
 if(typeof module!=='undefined') module.exports=Reactor;

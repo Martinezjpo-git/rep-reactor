@@ -1,0 +1,62 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/live_name" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title"
+            android:textStyle="bold" android:maxLines="1" android:ellipsize="end"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+        <Chronometer android:id="@+id/live_rest" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title"
+            android:textStyle="bold" android:layout_marginStart="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    </LinearLayout>
+    <TextView android:id="@+id/live_detail" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification"
+        android:maxLines="1" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <LinearLayout android:orientation="horizontal" android:layout_marginTop="8dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:id="@+id/live_load" android:orientation="horizontal" android:layout_marginEnd="8dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+            <TextView android:id="@+id/live_kg_down" android:text="−" android:background="@drawable/live_step" android:textColor="#FFFFFF"
+                android:textStyle="bold" android:textSize="20sp" android:gravity="center" android:layout_width="44dp" android:layout_height="44dp"/>
+            <TextView android:id="@+id/live_kg" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title"
+                android:textStyle="bold" android:maxLines="1" android:gravity="center" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"/>
+            <TextView android:id="@+id/live_kg_up" android:text="+" android:background="@drawable/live_step" android:textColor="#FFFFFF"
+                android:textStyle="bold" android:textSize="20sp" android:gravity="center" android:layout_width="44dp" android:layout_height="44dp"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/live_count" android:orientation="horizontal" android:layout_marginEnd="0dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+            <TextView android:id="@+id/live_reps_down" android:text="−" android:background="@drawable/live_step" android:textColor="#FFFFFF"
+                android:textStyle="bold" android:textSize="20sp" android:gravity="center" android:layout_width="44dp" android:layout_height="44dp"/>
+            <TextView android:id="@+id/live_reps" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title"
+                android:textStyle="bold" android:maxLines="1" android:gravity="center" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"/>
+            <TextView android:id="@+id/live_reps_up" android:text="+" android:background="@drawable/live_step" android:textColor="#FFFFFF"
+                android:textStyle="bold" android:textSize="20sp" android:gravity="center" android:layout_width="44dp" android:layout_height="44dp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/live_log" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
+        android:textSize="16sp" android:gravity="center" android:maxLines="1" android:layout_marginTop="8dp"
+        android:layout_width="match_parent" android:layout_height="46dp"/>
+    <LinearLayout android:id="@+id/live_rate" android:orientation="vertical" android:layout_marginTop="6dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/live_rate_label" android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification"
+            android:maxLines="1" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <LinearLayout android:orientation="horizontal" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/live_rir0" android:text="0" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
+            android:textSize="16sp" android:gravity="center" android:maxLines="1" android:layout_marginEnd="5dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="46dp"/>
+        <TextView android:id="@+id/live_rir1" android:text="1" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
+            android:textSize="16sp" android:gravity="center" android:maxLines="1" android:layout_marginEnd="5dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="46dp"/>
+        <TextView android:id="@+id/live_rir2" android:text="2" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
+            android:textSize="16sp" android:gravity="center" android:maxLines="1" android:layout_marginEnd="5dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="46dp"/>
+        <TextView android:id="@+id/live_rir3" android:text="3" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
+            android:textSize="16sp" android:gravity="center" android:maxLines="1" android:layout_marginEnd="5dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="46dp"/>
+        <TextView android:id="@+id/live_rir4" android:text="4+" android:background="@drawable/live_primary" android:textColor="#210C27" android:textStyle="bold"
+            android:textSize="16sp" android:gravity="center" android:maxLines="1" android:layout_marginEnd="5dp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="46dp"/>
+        <TextView android:id="@+id/live_fail" android:text="Fail" android:background="@drawable/live_step" android:textColor="#FFFFFF" android:textStyle="bold"
+            android:textSize="16sp" android:gravity="center" android:maxLines="1"
+            android:layout_width="0dp" android:layout_weight="1.3" android:layout_height="46dp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -32,6 +32,11 @@ public final class DailyWidget extends AppWidgetProvider {
         Intent open=new Intent(c,MainActivity.class).setAction(today&&data.optBoolean("live")?WorkoutAlerts.RESUME:OPEN)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         views.setOnClickPendingIntent(R.id.dashboard,PendingIntent.getActivity(c,65,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
+        boolean live=today&&data.optBoolean("live");
+        views.setTextViewText(R.id.go,live?(pt?"Continuar":"Resume"):(pt?"Treinar":"Start"));
+        Intent go=new Intent(c,MainActivity.class).setAction(live?WorkoutAlerts.RESUME:WorkoutAlerts.START)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        views.setOnClickPendingIntent(R.id.go,PendingIntent.getActivity(c,66,go,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
         manager.updateAppWidget(ids,views);
     }
 }

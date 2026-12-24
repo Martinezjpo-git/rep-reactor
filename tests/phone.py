@@ -2,7 +2,7 @@
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as driver:
-    browser = driver.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+    browser = driver.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     page = browser.new_page(viewport={'width':360,'height':760}, is_mobile=True)
     errors = []
     page.on('pageerror', lambda error: errors.append(error.stack))
@@ -10,7 +10,7 @@ with sync_playwright() as driver:
     page.add_init_script("""window.NativeReactor={alerts:s=>window.alertState=JSON.parse(s),
         syncHealth:()=>window.reads=(window.reads||0)+1,widget:s=>window.widgetState=JSON.parse(s),coachModel:()=>'gemini-test',
         askCoach:data=>window.reviewed=data,allowAlerts:()=>{},publishWear:()=>{},healthStatus:()=>JSON.stringify({available:true,permissions:['heart']})}""")
-    page.goto('http://localhost:3021')
+    page.goto('http://localhost:3021'); page.evaluate('ui.tapGap=0')
     ev = page.evaluate
     def click(action):
         page.locator('[data-act="'+action+'"]').first.click()
@@ -26,44 +26,50 @@ with sync_playwright() as driver:
     assert ev("alertState.plan[R.todayKey()]==='Custom day'")
     ev("openWorkout('A1')")
     assert ev("alertState.plan[R.todayKey()]===''")
-    page.select_option('[data-session-field=before]','2')
+    page.locator('.energy-now [data-id="before|2"]').click()
     assert 'Short session' in page.inner_text('#coach')
     ev("db.draft.started=Date.now()-4500000;updateClock()")
     assert 'Goal met' in page.inner_text('#goal-label')
+    assert page.inner_text('#elapsed').startswith('1:15:')
     assert ev("validateSet({reps:7200},{mode:'timed'})===''")
-    click('focus-entry')
-    assert page.locator('article').count()==1
+    # One exercise open, one set open. Typing never logs by itself, one tap does.
+    assert page.locator('article').count()==1 and page.locator('.set-now').count()==1
     weights().first.fill('52.75')
-    assert weights().nth(1).input_value()=='52.75'
-    assert ev('R.countSets(active())')==1
-    page.locator('[data-act=choose-load]').nth(1).click()
-    click('use-load')
-    assert ev('R.countSets(active())')==2
-    weights().first.fill('50')
-    assert weights().nth(1).input_value()=='52.75'
+    assert ev('R.countSets(active())')==0
+    page.locator('.log-btn').click()
+    assert ev('R.countSets(active())')==1 and ev('active().restEnd>Date.now()+80000')
+    assert weights().first.input_value()=='52.75'
+    page.locator('[data-act=choose-load]').click()
+    page.locator('.weights button').nth(9).click()
+    assert weights().first.input_value()=='22.5'
+    page.locator('#toast [data-act=toast-action]').click()
+    assert ev('R.countSets(active())')==0
+    page.locator('.log-btn').click()
     click('begin-set')
     page.reload()
     ev('resumeDraft()')
-    assert page.locator('article').count()==1
-    click('done')
-    assert ev('!!db.draft.restEnd && R.countSets(active())===3')
+    assert page.locator('article').count()==1 and page.locator('[data-effort-start]').count()==1
+    page.locator('.log-btn').click()
+    assert ev('!!db.draft.restEnd && R.countSets(active())===2 && active().entries[0].sets[1].ended>0')
     click('add-set')
-    assert weights().last.input_value()=='52.75'
+    assert ev('active().entries[0].sets.length===4')
     ev("""() => {
         const d=db.draft, c=watchPosition(d);
         const msg={session:d.id,command:{id:'test-1',entry:c.entry,set:c.set,reps:7}};
         onWearData({...msg,session:'wrong'});
         msg.command.id='test-2';onWearData(msg);onWearData(msg);
     }""")
-    assert ev('R.countSets(active())===4 && db.watchAcks[0].result==="stale"')
-    page.locator('[data-act=focus-entry]').last.click()
-    click('choose-load')
-    page.locator('.weights button').nth(9).click()
-    assert weights().first.input_value()=='22.5'
-    click('finish')
-    page.locator('[data-form=finish] button[type=submit]').click()
-    assert ev('alertState.title===""')
+    assert ev('R.countSets(active())===3 && db.watchAcks[0].result==="stale" && db.watchAcks.length===2')
+    page.locator('.strip-item').nth(2).click()
+    weights().first.fill('22.5')
+    weights().first.press('Enter')
+    assert ev("active().entries[1].sets[0].done && active().entries[1].sets[1].kg==='22.5'")
+    page.locator('header [data-act=finish]').click()
+    page.locator('#dialog [data-id="after|4"]').click()
+    assert ev('alertState.live===false && db.sessions[0].after===4')
     click('edit-session')
+    assert page.locator('.set-now').count()==0
+    page.locator('article').nth(1).locator('.set-line').first.click()
     weights().first.fill('25')
     click('commit-edit')
     assert ev('db.sessions[0].entries[1].sets[0].kg==="25"')
@@ -87,19 +93,19 @@ with sync_playwright() as driver:
         s.note='never send this';s.entries[0].note='do not send';
         onNativeHealthData({ok:true,items});
     }""")
-    assert '≈' not in page.inner_text('main .card:has([data-link-session])')
     assert ev("""() => {
         const s=db.sessions[0], h=db.health.find(x=>x.id==='r0');
         return linkedSession(s,[h])===h && !linkedSession(s,[{...h,category:'Walk'}]);
     }""")
+    page.locator('details:has([data-link-session]) summary').click()
     page.select_option('[data-link-session]','r0')
-    assert '≈' in page.inner_text('main .card:has([data-link-session])')
+    assert '≈' in page.text_content('main .card:has([data-link-session])')
     assert ev("""() => {
         const all=db.health;
         db.health=all.filter(x=>x.type!=='heart-window');
         const sparse=calorieReport(db.sessions[0]);
         db.health=all;
-        return !sparse.includes('≈');
+        return sparse.includes('≈') && sparse===calorieReport(db.sessions[0]);
     }""")
     assert ev('validBackup(JSON.parse(JSON.stringify(db)))')
     ev("parseRestore(JSON.stringify(db)); actions['confirm-restore']()")
@@ -141,14 +147,14 @@ with sync_playwright() as driver:
               const nav=$('nav').getBoundingClientRect();
               return nav.bottom<=innerHeight+1 && nav.top>=m.getBoundingClientRect().bottom-1 &&
                 m.scrollWidth<=m.clientWidth+1 && document.body.scrollWidth<=innerWidth+1;
-            }"""), (width,tab,errors)
+            }"""), (width,tab,errors,ev("[$('main').scrollWidth,$('main').clientWidth,document.body.scrollWidth,$('nav').getBoundingClientRect().bottom,$('main').className]"))
     ev("openWorkout('A1')")
     assert ev('R.countSets(active())===0')
-    assert weights().first.input_value()=='50'
+    assert weights().first.input_value()=='52.75'
     weights().first.press('Enter')
     assert ev('R.countSets(active())===1')
-    click('set-options')
-    page.locator('#dialog [data-act=done]').click()
+    page.locator('.set-line.recorded').first.click()
+    page.locator('.set-now [data-act=done]').click()
     assert ev('R.countSets(active())===0')
     ev("db.settings.healthSync=0; refreshOnOpen()")
     assert not ev('window.reads')

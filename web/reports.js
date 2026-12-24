@@ -6,7 +6,8 @@ const reviewLabel=mode=>({week:bilingual('Week','Semana'),month:bilingual('Month
 const reportFields={
  weight:['Weight','Peso','kg'],fat:['Body fat','Gordura corporal','%'],lean:['Lean mass','Massa magra','kg'],
  bone:['Bone mass','Massa óssea','kg'],bodyWater:['Body water','Água corporal','kg'],
- waist:['Waist','Cintura','cm'],hips:['Hips','Quadril','cm'],chest:['Chest','Peito','cm'],
+ neck:['Neck','Pescoço','cm'],shoulders:['Shoulders','Ombros','cm'],chest:['Chest','Peito','cm'],leftArm:['Left arm','Braço esquerdo','cm'],rightArm:['Right arm','Braço direito','cm'],
+ waist:['Waist','Cintura','cm'],abdomen:['Abdomen','Abdômen','cm'],hips:['Hips','Quadril','cm'],leftThigh:['Left thigh','Coxa esquerda','cm'],rightThigh:['Right thigh','Coxa direita','cm'],leftCalf:['Left calf','Panturrilha esquerda','cm'],rightCalf:['Right calf','Panturrilha direita','cm'],
  stress:['Stress check-in','Estresse','/5'],nutrition:['Food energy','Energia alimentar','kcal'],protein:['Protein','Proteína','g'],
  carbs:['Carbs','Carboidratos','g'],fatGrams:['Dietary fat','Gordura alimentar','g'],fiber:['Fibre','Fibras','g'],
  sleepHours:['Sleep','Sono','h'],restingBpm:['Resting pulse','Pulso de repouso','bpm'],hrv:['HRV','VFC','ms'],
@@ -18,7 +19,7 @@ const reportFields={
 const reportName=key=>bilingual(...reportFields[key]);
 const valued=(rows,key)=>rows.map(row=>row[key]).filter(Number.isFinite);
 const totals=new Set(['workingSets','loadKg','cardioMin','steps','distanceKm','active','totalCalories','elevation']);
-const bodyFields=['weight','fat','lean','bone','bodyWater','waist','hips','chest'];
+const bodyFields=['weight','fat','lean','bone','bodyWater','neck','shoulders','chest','leftArm','rightArm','waist','abdomen','hips','leftThigh','rightThigh','leftCalf','rightCalf'];
 
 function periodBounds(mode,offset){
  const now=new Date();
@@ -53,7 +54,7 @@ function reportRows(from,to){
   day.sessions=lifts.length;
   day.energy=average(lifts.map(s=>s.before).filter(Number.isFinite));
   day.cardioMin=activities.length||cardio.length?rounded(sumBy(activities,x=>x.value)+sumBy(cardio,c=>c.minutes)):undefined;
-  for(const key of ['waist','hips','chest','stress'])day[key]=db.measurements?.[date]?.[key];
+  for(const key of [...BODY_PARTS,'stress'])day[key]=db.measurements?.[date]?.[key];
   return day;
  });
 }
@@ -101,9 +102,10 @@ function reviewDataset(r){
 }
 function healthHub(){
  const last=weightsBetween('',R.todayKey()).at(-1);
- const stats=dailyStats(R.todayKey(),db.health.filter(h=>h.date===R.todayKey()),[]);
+ const stats=dailyStats(R.todayKey(),healthOn(R.todayKey()),[]);
  return '<div class="hub"><button type="button" data-act="measure">'+icon('person')+'<span>'+reportName('weight')+'</span><strong>'+displayStat(last?.[1],'kg')+'</strong><small>'+(last?dayLabel(last[0]):bilingual('Add weight','Registrar peso'))+'</small></button>'+
- '<button type="button" data-act="daily">'+icon('activity')+'<span>'+bilingual('Food today','Alimentação')+'</span><strong>'+displayStat(stats.nutrition,'kcal')+'</strong><small>'+displayStat(stats.protein,'g')+' '+reportName('protein')+'</small></button></div>'+
+ '<button type="button" data-act="body">'+icon('ruler')+'<span>'+bilingual('Body','Corpo')+'</span><strong>'+displayStat(measureSeries('waist').at(-1)?.[1],'cm')+'</strong><small>'+(measureSeries('waist').length?reportName('waist'):bilingual('Add measurements','Registrar medidas'))+'</small></button>'+
+ '<button type="button" data-act="daily">'+icon('activity')+'<span>'+bilingual('Food today','Comida')+'</span><strong>'+displayStat(stats.nutrition,'kcal')+'</strong><small>'+displayStat(stats.protein,'g')+' '+reportName('protein')+'</small></button></div>'+
  '<div class="row">'+button(bilingual('Health reports','Relatórios'),'open-reviews',null,'chart','tonal')+button(bilingual('Morning','Manhã'),'morning',null,'moon','ghost')+'</div>';
 }
 function measureDialog(date=R.todayKey()){
@@ -111,7 +113,7 @@ function measureDialog(date=R.todayKey()){
  modal(bilingual('Body & stress','Corpo e estresse'),form('measure',
   field(tr('Date'),'<input type="date" required data-measure-date name="date" value="'+esc(date)+'" max="'+R.todayKey()+'">')+
   '<div class="form-grid">'+field(reportName('weight')+' · kg',number('weight',db.settings.weights?.[date]??'',25,400,.01))+
-  ['waist','hips','chest'].map(k=>field(reportName(k)+' · cm',number(k,existing[k]??'',10,300,.1))).join('')+'</div>'+
+  BODY_PARTS.map(k=>field(reportName(k)+' · cm',number(k,existing[k]??'',10,300,.1))).join('')+'</div>'+
   field(bilingual('Stress · 1 calm to 5 very high','Estresse · 1 tranquilo a 5 muito alto'),select('stress',[['',tr('Skip')],...[1,2,3,4,5].map(i=>[i,i])],existing.stress??''))+
   '<small>'+bilingual('Choose a date to edit. Clear a field to remove your manual reading. Imported measurements stay intact.','Escolha a data para editar. Apague o campo para remover o registro manual. Medidas importadas são preservadas.')+'</small>'));
 }
@@ -136,7 +138,7 @@ function reviews(){
   return '<article class="card tight"><div class="between"><h3>'+reportName(key)+'</h3><strong>'+displayStat(last,unit)+'</strong></div><small>'+mode+' · '+stats.days+'/'+r.rows.length+' '+bilingual('days','dias')+(delta==null?'':' · '+(delta>0?'+':'')+fmt(delta)+' '+bilingual('vs prior','vs anterior'))+'</small>'+
    graph(series,unit||reportName(key),bodyFields.includes(key)?'var(--graph-cyan)':'var(--graph-pink)',bodyFields.includes(key)?Math.max(0,Math.floor(Math.min(...valued(r.rows,key)))-1):0)+'</article>';
  };
- const sectionKeys=[['weight','fat','lean','bone','bodyWater','waist','chest','hips'],['nutrition','protein','carbs','fatGrams','fiber'],['workingSets','loadKg','steps','distanceKm','cardioMin','active','totalCalories','elevation'],['sleepHours','stress','restingBpm','hrv','respiratory','skinTemp']];
+ const sectionKeys=[bodyFields,['nutrition','protein','carbs','fatGrams','fiber'],['workingSets','loadKg','steps','distanceKm','cardioMin','active','totalCalories','elevation'],['sleepHours','stress','restingBpm','hrv','respiratory','skinTemp']];
  const labels=[bilingual('Body','Corpo'),bilingual('Food','Comida'),bilingual('Activity','Atividade'),tr('Recovery')];
  const focus=ui.reportFocus||0;
  const body=sectionKeys[focus].map(plot).join('');
@@ -203,11 +205,11 @@ const reviewSubmissions={
   const date=data.get('date'),weight=Number(data.get('weight'));
   const measurements=db.measurements??={},weights=db.settings.weights??={};
   const values={};
-  for(const k of ['waist','hips','chest','stress'])if(Number(data.get(k)))values[k]=Number(data.get(k));
+  for(const k of [...BODY_PARTS,'stress'])if(Number(data.get(k)))values[k]=Number(data.get(k));
   if(Object.keys(values).length)measurements[date]=values;else delete measurements[date];
   if(weight)weights[date]=weight;else delete weights[date];
   db.settings.bodyMass=weights[Object.keys(weights).sort().at(-1)]??null;
-  if(save()){close();render();toast(tr('Preferences saved.'));}
+  if(save()){close();render();toast(bilingual('Saved.','Salvo.'));checkGoals();}
  },
  morning(form,data){
   const time=data.has('daily')?data.get('time'):'';

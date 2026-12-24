@@ -554,7 +554,7 @@ const PT_BR = {
  "Use less assistance": "Reduza a assistência",
  "Increase the weight": "Aumente a carga",
  "Match these sets in this routine to establish a comparable baseline.": "Repita estas séries nesta rotina para estabelecer uma referência comparável.",
- "Log at least one rep in reserve on each working set to confirm the next increase.": "Registre pelo menos uma repetição em reserva em cada série de trabalho antes de aumentar a carga.",
+ "Log at least one rep in reserve on your last set to confirm the next increase.": "Registre pelo menos uma repetição em reserva na última série antes de aumentar a carga.",
  "You reached the top of your range. Repeat it, or adjust the target in the exercise library.": "Você chegou ao topo da faixa. Repita o resultado ou ajuste a meta na biblioteca.",
  "Confirm the top of your range": "Confirme o topo da faixa",
  "Build time": "Aumente o tempo",

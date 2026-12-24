@@ -6,7 +6,7 @@ from base64 import b64decode
 import os
 
 with sync_playwright() as driver:
-    browser = driver.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    browser = driver.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     p = browser.new_page(viewport={'width':360,'height':780}, is_mobile=True)
     p.set_default_timeout(4000)
     errors=[]
@@ -40,7 +40,7 @@ with sync_playwright() as driver:
         db.settings.age=35;db.settings.height=175;
         finishDialog();
     }""")
-    p.locator('[data-form=finish] button[type=submit]').click()
+    p.locator('#dialog [data-id="after|"]').click()
     assert ev('db.sessions[0].entries[0].sets[0].watchPulse.mean===121')
     assert '121 bpm' in p.inner_text('main')
     assert '≈' in p.inner_text('main .card:has([data-link-session])')

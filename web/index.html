@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#100c16">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Rep Reactor</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="i18n.js"></script>
@@ -16,11 +16,15 @@
 <script defer src="wear-bridge.js"></script>
 <script defer src="recovery.js"></script>
 <script defer src="training.js"></script>
+<script defer src="workout.js"></script>
 <script defer src="wellness.js"></script>
 <script defer src="dashboard.js"></script>
 <script defer src="fflate.js"></script>
 <script defer src="workbook.js"></script>
 <script defer src="reports.js"></script>
+<script defer src="body.js"></script>
+<script defer src="goals.js"></script>
+<script defer src="extras.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -32,6 +36,7 @@
 <dialog id="dialog"></dialog>
 <div id="toast" class="toast" role="status"></div>
 <input type="file" id="restore-file" accept=".json,application/json" hidden>
+<input type="file" id="body-file" accept=".csv,text/csv,text/plain" hidden>
 <input type="file" id="share-photo-input" accept="image/*" hidden>
 </body>
 </html>

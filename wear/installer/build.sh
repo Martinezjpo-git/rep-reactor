@@ -4,7 +4,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
 : "${sdk:?Set ANDROID_SDK_ROOT}"
 tools=${ANDROID_BUILD_TOOLS:-"$sdk/build-tools/35.0.0"}
-platform=${ANDROID_PLATFORM_JAR:-"$sdk/platforms/android-35/android.jar"}
+platform=${ANDROID_PLATFORM_JAR:-"$sdk/platforms/android-36/android.jar"}
 compiler=${JAVA_HOME:+"$JAVA_HOME/bin/"}javac
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
